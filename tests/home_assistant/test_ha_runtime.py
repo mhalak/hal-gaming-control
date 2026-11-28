@@ -527,21 +527,21 @@ async def test_legacy_limit_values_survive_opening_configure(
     assert entry.options == old
 
 
-@pytest.mark.parametrize("connected,direct", [(True,True),(False,False)])
-async def test_mqtt_configuration_info_is_scoped_and_read_only(hass, enable_custom_integrations, connected, direct):
+@pytest.mark.parametrize("connected", [True, False])
+async def test_mqtt_configuration_info_is_scoped_and_read_only(hass, enable_custom_integrations, connected):
     entry = MockConfigEntry(domain=DOMAIN, data=DATA, unique_id="pc1", options={"daily":60})
     entry.add_to_hass(hass)
     manager = hass.config_entries.options
     result = await manager.async_init(entry.entry_id)
     assert "mqtt_settings" in result["menu_options"]
-    with patch.object(cf.mqtt, "is_connected", return_value=connected), patch.object(cf, "direct_mode", return_value=direct):
+    with patch.object(cf.mqtt, "is_connected", return_value=connected):
         result = await manager.async_configure(result["flow_id"], {"next_step_id":"mqtt_settings"})
     assert result["step_id"] == "mqtt_settings"
     assert result["description_placeholders"] == {
         "connection": "Connected" if connected else "Disconnected",
         "device_id": "pc1",
         "root": "SmartHouse/Gaming/pc1",
-        "mode": "Scoped discovery" if direct else "Native MQTT discovery",
+        "mode": "HAL-managed",
         "broker": "Not configured",
         "port": "Unknown",
         "tls": "Unknown",
