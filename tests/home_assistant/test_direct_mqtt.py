@@ -1,4 +1,4 @@
-"""Runtime regressions for discovery-off HA, with actual MQTT subscription callbacks."""
+"""Runtime regressions for HAL-owned entities and MQTT subscription callbacks."""
 import json
 from pathlib import Path
 from time import time
@@ -11,7 +11,6 @@ from homeassistant.helpers import device_registry as dr
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_mqtt_message
 
 from custom_components.hal_gaming_control.const import DOMAIN
-from custom_components.hal_gaming_control.direct_mqtt import direct_mode
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.usefixtures("recorder_mock")]
 
@@ -55,14 +54,6 @@ def discovery_v3(device="pc1", games=None, name=None):
                                "games": DATA["games"] if games is None else games})
 
 
-async def test_direct_mode_setting(hass):
-    entry = MockConfigEntry(domain="mqtt", data={"broker":"example.invalid"}, options={"discovery":False})
-    entry.add_to_hass(hass)
-    assert direct_mode(hass)
-    hass.config_entries.async_update_entry(entry, options={"discovery":True})
-    assert not direct_mode(hass)
-
-
 async def test_scoped_entities_and_safe_controls(hass, enable_custom_integrations, mqtt_mock):
     entry = MockConfigEntry(domain=DOMAIN, title=DATA["name"], unique_id="pc1", data=DATA)
     entry.add_to_hass(hass)
@@ -71,9 +62,8 @@ async def test_scoped_entities_and_safe_controls(hass, enable_custom_integration
               for platform, key in [("sensor","played_daily"), ("sensor","remaining_weekly"),
                                     ("sensor","played_game_0123456789abcdef"),
                                     ("sensor","restriction"), ("binary_sensor","allowed")]]
-    with patch("custom_components.hal_gaming_control.coordinator.direct_mode", return_value=True):
-        assert await hass.config_entries.async_setup(entry.entry_id)
-        await hass.async_block_till_done()
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
 
     registry = er.async_get(hass)
     keys = {"uptime":"sensor", "terminate_game":"button", "lock_pc":"button"}
@@ -130,15 +120,17 @@ async def test_scoped_entities_and_safe_controls(hass, enable_custom_integration
     assert await hass.config_entries.async_unload(entry.entry_id)
 
 
-async def test_native_mode_no_duplicate_raw_entities(hass, enable_custom_integrations, mqtt_mock):
+@pytest.mark.parametrize('discovery_enabled', [True, False])
+async def test_global_discovery_setting_does_not_change_hal_entities(hass, enable_custom_integrations, mqtt_mock, discovery_enabled):
     entry = MockConfigEntry(domain=DOMAIN,title=DATA["name"],unique_id="pc1",data=DATA)
     entry.add_to_hass(hass)
-    with patch("custom_components.hal_gaming_control.coordinator.direct_mode",return_value=False):
-        assert await hass.config_entries.async_setup(entry.entry_id)
-        await hass.async_block_till_done()
+    mqtt_entry = hass.config_entries.async_entries("mqtt")[0]
+    hass.config_entries.async_update_entry(mqtt_entry, options={**mqtt_entry.options, "discovery": discovery_enabled})
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
     registry = er.async_get(hass)
-    assert registry.async_get_entity_id("sensor",DOMAIN,"pc1_uptime") is None
-    assert registry.async_get_entity_id("button",DOMAIN,"pc1_lock_pc") is None
+    assert registry.async_get_entity_id("sensor",DOMAIN,"pc1_uptime") is not None
+    assert registry.async_get_entity_id("button",DOMAIN,"pc1_lock_pc") is not None
     assert registry.async_get_entity_id("sensor",DOMAIN,"pc1_daily_budget_remaining") is not None
     assert registry.async_get_entity_id("sensor",DOMAIN,"pc1_weekly_budget_remaining") is not None
     assert registry.async_get_entity_id("sensor",DOMAIN,"pc1_gaming_budget_remaining") is not None
@@ -151,9 +143,8 @@ async def test_budget_entities_report_percent_and_keep_history_when_offline(hass
     entry = MockConfigEntry(domain=DOMAIN, title=DATA["name"], unique_id="pc1",
                             data=DATA, options={"enabled":True,"daily":60,"weekly":300})
     entry.add_to_hass(hass)
-    with patch("custom_components.hal_gaming_control.coordinator.direct_mode", return_value=True):
-        assert await hass.config_entries.async_setup(entry.entry_id)
-        await hass.async_block_till_done()
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
     registry = er.async_get(hass)
     daily = registry.async_get_entity_id("sensor",DOMAIN,"pc1_daily_budget_remaining")
     weekly = registry.async_get_entity_id("sensor",DOMAIN,"pc1_weekly_budget_remaining")
@@ -175,9 +166,8 @@ async def test_unlimited_switch_persists_without_reload_and_works_offline(hass, 
                             data=DATA, options={"enabled":True,"daily":60,"weekend_daily":120,
                                                 "weekend_total":90,"unlimited":False})
     entry.add_to_hass(hass)
-    with patch("custom_components.hal_gaming_control.coordinator.direct_mode", return_value=True):
-        assert await hass.config_entries.async_setup(entry.entry_id)
-        await hass.async_block_till_done()
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
     c = entry.runtime_data
     registry = er.async_get(hass)
     eid = registry.async_get_entity_id("switch",DOMAIN,"pc1_unlimited")
@@ -193,9 +183,8 @@ async def test_unlimited_switch_persists_without_reload_and_works_offline(hass, 
             assert "weekend_total" not in c.options
         assert not publish.called
     assert await hass.config_entries.async_unload(entry.entry_id)
-    with patch("custom_components.hal_gaming_control.coordinator.direct_mode", return_value=True):
-        assert await hass.config_entries.async_setup(entry.entry_id)
-        await hass.async_block_till_done()
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
     assert hass.states.get(eid).state == "on"
     assert entry.runtime_data.options["unlimited"]
     assert await hass.config_entries.async_unload(entry.entry_id)
@@ -208,9 +197,8 @@ async def test_live_budget_controls_and_action_configuration(hass, enable_custom
                             data=DATA, options={"enabled": True, "daily": 60, "weekly": -1,
                                                 "weekend_daily": 120})
     entry.add_to_hass(hass)
-    with patch("custom_components.hal_gaming_control.coordinator.direct_mode", return_value=True):
-        assert await hass.config_entries.async_setup(entry.entry_id)
-        await hass.async_block_till_done()
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
     c = entry.runtime_data
     registry = er.async_get(hass)
 
@@ -298,9 +286,8 @@ async def test_agent_version_is_independent_of_update_capability_and_pc_availabi
     import json
     entry = MockConfigEntry(domain=DOMAIN, title=DATA["name"], unique_id="pc1", data=DATA)
     entry.add_to_hass(hass)
-    with patch("custom_components.hal_gaming_control.coordinator.direct_mode", return_value=direct):
-        assert await hass.config_entries.async_setup(entry.entry_id)
-        await hass.async_block_till_done()
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
     registry = er.async_get(hass)
     eid = registry.async_get_entity_id("sensor", DOMAIN, "pc1_agent_version")
     assert eid
@@ -336,10 +323,8 @@ async def test_ha_owned_active_game_entity_is_present_in_both_modes(
     entry = MockConfigEntry(domain=DOMAIN, title=DATA["name"],
                             unique_id="pc1", data=DATA)
     entry.add_to_hass(hass)
-    with patch("custom_components.hal_gaming_control.coordinator.direct_mode",
-               return_value=direct):
-        assert await hass.config_entries.async_setup(entry.entry_id)
-        await hass.async_block_till_done()
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
     registry = er.async_get(hass)
     assert registry.async_get_entity_id("sensor", DOMAIN, "pc1_active_game")
     for period in ("daily", "weekly"):
@@ -360,10 +345,8 @@ async def test_ha_owned_active_game_uses_only_v3_not_legacy_scalar_topics(
     entry = MockConfigEntry(domain=DOMAIN, title=DATA["name"], unique_id="pc1",
                             data=DATA, options=options)
     entry.add_to_hass(hass)
-    with patch("custom_components.hal_gaming_control.coordinator.direct_mode",
-               return_value=True):
-        assert await hass.config_entries.async_setup(entry.entry_id)
-        await hass.async_block_till_done()
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
 
     registry = er.async_get(hass)
     game = registry.async_get_entity_id("sensor", DOMAIN, "pc1_active_game")
@@ -409,12 +392,10 @@ async def test_v3_foreground_is_device_scoped_and_resets_on_disconnect(
                             "signature": None, "name": "Roblox"}]}
                         if pc == "pc1" else {"tracked_apps": []})
         for pc in ("pc1", "pc2")]
-    with patch("custom_components.hal_gaming_control.coordinator.direct_mode",
-               return_value=True):
-        for entry in entries:
-            entry.add_to_hass(hass)
-            assert await hass.config_entries.async_setup(entry.entry_id)
-        await hass.async_block_till_done()
+    for entry in entries:
+        entry.add_to_hass(hass)
+        assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
 
     registry = er.async_get(hass)
     ids = {pc: registry.async_get_entity_id(
@@ -452,9 +433,8 @@ async def test_live_ha_duration_display_is_exact_hms_and_numeric_history_remains
         hass, enable_custom_integrations, mqtt_mock):
     entry = MockConfigEntry(domain=DOMAIN, title=DATA["name"], unique_id="pc1", data=DATA)
     entry.add_to_hass(hass)
-    with patch("custom_components.hal_gaming_control.coordinator.direct_mode", return_value=True):
-        assert await hass.config_entries.async_setup(entry.entry_id)
-        await hass.async_block_till_done()
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
     registry = er.async_get(hass)
     pretty = registry.async_get_entity_id("sensor", DOMAIN, "pc1_gaming_time_display_daily")
     numeric = registry.async_get_entity_id("sensor", DOMAIN, "pc1_gaming_time_daily")
@@ -485,10 +465,8 @@ async def test_passive_restriction_sensor_runs_in_both_mqtt_modes_and_survives_r
     entry.add_to_hass(hass)
 
     async def boot():
-        with patch("custom_components.hal_gaming_control.coordinator.direct_mode",
-                   return_value=direct):
-            assert await hass.config_entries.async_setup(entry.entry_id)
-            await hass.async_block_till_done()
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
 
     await boot()
     registry = er.async_get(hass)
@@ -541,10 +519,8 @@ async def test_rules_opt_in_switch_only_controls_passive_signal(
         options={"enabled": False, "daily": 0, "weekly": 300,
                  "actions": ["terminate_game", "lock_pc"]})
     entry.add_to_hass(hass)
-    with patch("custom_components.hal_gaming_control.coordinator.direct_mode",
-               return_value=direct):
-        assert await hass.config_entries.async_setup(entry.entry_id)
-        await hass.async_block_till_done()
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
     registry = er.async_get(hass)
     toggle = registry.async_get_entity_id("switch", DOMAIN, "pc1_gaming_rules_enabled")
     restricted = registry.async_get_entity_id(

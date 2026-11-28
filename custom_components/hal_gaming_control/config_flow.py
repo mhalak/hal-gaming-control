@@ -18,7 +18,6 @@ from .candidate_protocol import parse_candidate
 from .app_registry import load_apps, normalized_name
 from .app_editor import (apply_app_editor, editor_choices, editor_rows,
                          raw_label)
-from .direct_mqtt import direct_mode
 from .protocol import parse_discovery
 from .unified_telemetry import decode_telemetry
 
@@ -435,7 +434,7 @@ class GamingOptionsFlow(config_entries.OptionsFlow):
                 "tls": tls,
                 "device_id": self.config_entry.data["device_id"],
                 "root": root,
-                "mode": "Scoped discovery" if direct_mode(self.hass) else "Native MQTT discovery",
+                "mode": "HAL-managed",
             })
 
     async def async_step_windows_updates(self, user_input=None):

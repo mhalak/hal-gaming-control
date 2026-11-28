@@ -24,8 +24,7 @@ async def async_setup_entry(hass, entry, async_add_entities):
                 GamingTimeSensor(c, "daily", "Daily gaming time (minutes)"),
                 GamingTimeSensor(c, "weekly", "Weekly gaming time (minutes)"),
                 AgentVersionSensor(c), IntegrationVersionSensor(c), ErrorStateSensor(c)]
-    if c.direct:
-        entities.append(DirectUptime(c))
+    entities.append(DirectUptime(c))
     async_add_entities(entities)
 
 

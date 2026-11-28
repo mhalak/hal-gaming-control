@@ -14,8 +14,7 @@ async def async_setup_entry(hass, entry, async_add_entities):
     c = entry.runtime_data
     entities = [AddDailyBudget(c), SyncBonusButton(c), TerminateTrackedGame(c),
                 GamingPenaltyButton(c, False), GamingPenaltyButton(c, True)]
-    if c.direct:
-        entities.extend(DirectAction(c, key) for key in ACTION_REGISTRY if key in c.advertised)
+    entities.extend(DirectAction(c, key) for key in ACTION_REGISTRY if key in c.advertised)
     async_add_entities(entities)
 
 
