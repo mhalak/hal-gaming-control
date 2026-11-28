@@ -22,9 +22,7 @@ The Windows service now has a strict, **non-retained** `SmartHouse/Gaming/<hostn
 
 ## Agent 0.4.1 / HA 0.13.13 — Uptime diagnostic presentation (source only)
 
-Windows 0.4.1 changes only the **existing native MQTT Uptime discovery value template**: the unchanged Unified MQTT v3 numeric seconds appear as readable `Xd Yh Zm Ss` text in Home Assistant. The same native discovery unique ID, MQTT telemetry topic, availability and expiry are kept. HA 0.13.13 provides the same presentation in direct MQTT mode. Neither version installs itself or unlocks OTA; follow the approved deployment/security gate in [#56](https://github.com/mhalak/hal-gaming-control/issues/56).
-
-**Compatibility note:** a Windows 0.4.0 agent continues sending valid v3 telemetry to HA 0.13.13, but its **native MQTT Uptime** remains numeric until its retained discovery config is refreshed by Windows 0.4.1. The Uptime state itself is now text; numeric automations should read the existing `system_uptime_seconds` attribute on **Active game** (or `uptime_seconds` on the HA-owned Direct MQTT Uptime).
+HAL owns Uptime and displays validated v3 seconds as readable `Xd Yh Zm Ss` text. Numeric automations should use its `uptime_seconds` attribute. For upgrading from native discovery, deploy the Windows cleanup before the HAL update; see [entity ownership and cleanup](ha_discovery_off.md).
 
 
 ## Agent 0.4.0 Preview 21 — 🚨 BREAKING: hostname-only device identity
@@ -119,7 +117,7 @@ Expected: Running, Automatic, LocalSystem. The installer places binaries in Prog
 ## Pair and validate
 
 1. Confirm the HA MQTT connection and running Windows service.
-2. With Windows agent **0.4.0+**, inspect `SmartHouse/Gaming/<WINDOWS_COMPUTERNAME>/discovery` and `.../state/telemetry` (v3, non-retained) plus `.../availability` (retained). The discovery `device_id` and `name` must both match `$env:COMPUTERNAME`, with `agent_version: 0.4.0`. Native MQTT Uptime is derived from `system.uptime_seconds` in v3. Do **not** rely on a saved `device_id` file or the retired v1/v2 scalar monitoring topics.
+2. With Windows agent **0.4.0+**, inspect `SmartHouse/Gaming/<WINDOWS_COMPUTERNAME>/discovery` and `.../state/telemetry` (v3, non-retained) plus `.../availability` (retained). The discovery `device_id` and `name` must both match `$env:COMPUTERNAME`, with `agent_version: 0.4.0`. HAL-owned Uptime is derived from `system.uptime_seconds` in v3. Do **not** rely on a saved `device_id` file or the retired v1/v2 scalar monitoring topics.
 3. Install the HA integration (manually, or via HACS when validated). Restart HA, go to Settings → Devices & services → Add integration and select HAL Gaming Control and the advertised PC.
 4. Verify current raw foreground telemetry, HA-owned Active game, budget controls and Windows agent version on the device. The retired process-presence `Current game` entity is not required for HA 0.7.x foreground accounting. Preserve existing HA history and the HA-owned foreground ledger; do not purge Recorder as part of this update.
 5. Launch and close a disposable game. On Windows **0.4.0+**, verify that the v3 **foreground** sample and HA accounting reflect only verified focused play; do not infer gameplay from a background legacy process-presence topic.
@@ -165,7 +163,7 @@ Uninstall unregisters the service and optional scheduled task; program files and
 | Service will not start | Installer output, Event Viewer, local service.log, configuration syntax. |
 | Access denied / blocked executable (including error 4551) | File ACLs, Code Integrity / Smart App Control events, package trust and Authenticode signature status. Stop deployment if blocked; see [known limitations](known_limitations.md). |
 | No connection | DNS, firewall, broker host/port, MQTT 5, account ACL and CA. |
-| No PC found in HA | Exact discovery topic, matching device ID, valid metadata; use scoped onboarding if global discovery is off. |
+| No PC found in HA | Exact discovery topic, matching device ID, valid metadata; use manual HAL onboarding if needed. |
 | Offline or stale | Service and broker connectivity; wait for fresh state and uptime. Last reported version is not proof of liveness. |
 | Minimized games use budget | Known preview process-presence accounting, not focus accounting. |
 | Update unavailable | Optional mirror, keys and catalog not provisioned; manual deployment still works. |
