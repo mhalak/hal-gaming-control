@@ -164,10 +164,8 @@ async def test_weekend_entity_runtime_changes_live_and_survives_reload(
     entry.add_to_hass(hass)
 
     async def load():
-        with patch("custom_components.hal_gaming_control.coordinator.direct_mode",
-                   return_value=direct):
-            assert await hass.config_entries.async_setup(entry.entry_id)
-            await hass.async_block_till_done()
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
 
     await load()
     reg = er.async_get(hass)
