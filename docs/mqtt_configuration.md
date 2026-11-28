@@ -1,6 +1,6 @@
 # MQTT connection settings in HAL Gaming Control
 
-The HAL Gaming Control **MQTT configuration** Options Flow step is **read-only**. Since HA 0.13.2, it presents **Connection**, **Broker**, **Gaming PC** and **Help** as separate Markdown sections with real line breaks, not escaped `\\n` text. Topics appear as code-style values for readability. It reports whether Home Assistant's shared MQTT connection is connected, the configured broker address and port when safely available, the selected PC identity, the device topic root and the current MQTT discovery mode.
+The HAL Gaming Control **MQTT configuration** Options Flow step is **read-only**. Since HA 0.13.2, it presents **Connection**, **Broker**, **Gaming PC** and **Help** as separate Markdown sections with real line breaks, not escaped `\\n` text. Topics appear as code-style values for readability. It reports whether Home Assistant's shared MQTT connection is connected, the configured broker address and port when safely available, the selected PC identity, the device topic root and HAL-managed entity ownership.
 
 **To change Home Assistant's MQTT broker, port, credentials or TLS:**
 
@@ -24,4 +24,4 @@ Rename the device in **Home Assistant → Settings → Devices & services → De
 
 ## Windows 0.2.8 minimal configuration
 
-Only MQTT connection settings are required for a new PC. Application detection, display names and limits belong in HA. Without local legacy `games` rules, manual Lock PC works but Terminate game is not exposed by the agent; this prevents an unaudited arbitrary process-kill command. Existing PCs can retain their local rules until a future HA-authoritative targeted termination protocol is reviewed. Native discovery retracts its own obsolete button; direct mode guards a stale existing button against use. See [Windows deployment](windows_deployment.md) and issue #155.
+Only MQTT connection settings are required for a new PC. Application detection, display names and limits belong in HA. Without local legacy `games` rules, manual Lock PC works but Terminate game is not exposed by the agent; this prevents an unaudited arbitrary process-kill command. Existing PCs can retain their local rules until a future HA-authoritative targeted termination protocol is reviewed. HAL guards stale action buttons against use; native MQTT discovery configurations are retired. See [Windows deployment](windows_deployment.md) and issue #155.

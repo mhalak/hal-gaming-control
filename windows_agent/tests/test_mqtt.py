@@ -67,11 +67,8 @@ def test_clean_cut_one_uptime_json_source_and_no_old_scalar_publish():
                for c in calls if c.args[0] in expected)
     assert not any(c.args[0] in expected and c.args[1] not in (b'',)
                    for c in calls)
-    uptime = b.configs[
-        'homeassistant/sensor/smarthouse_gaming_pc1_uptime/config']
-    assert uptime['state_topic'] == b.root + '/state/telemetry'
-    assert 'value_json.system.uptime_seconds' in uptime['value_template']
-    assert uptime['unique_id'] == 'smarthouse_gaming_pc1_uptime'
+    assert all(c.args[1] == b'' for c in calls
+               if c.args[0].endswith('/config'))
     assert b.synced_generation == b.generation
 
 
@@ -222,29 +219,32 @@ def test_failed_initial_offline_ack_stops_before_discovery():
     assert b.refresh_requested
 
 
-def test_v2_agent_retired_activity_discovery_is_exact_and_never_readvertised():
+def test_native_discovery_is_retired_and_never_readvertised():
     b = connected_bridge()
-    b._refresh_discovery()
+    assert b._refresh_discovery(b.generation)
     calls = b.client.publish.call_args_list
-    tombstones = {c.args[0] for c in calls if len(c.args) > 1 and c.args[1] == b''}
-    keep = {c.args[0] for c in calls if c.args[0] in b.configs}
-    assert len(b.configs) == 3
-    assert keep == set(b.configs)
-    expected = {
-        f'{b.prefix}/sensor/smarthouse_gaming_pc1_current_game/config',
-        f'{b.prefix}/sensor/smarthouse_gaming_pc1_active_game/config',
-        f'{b.prefix}/binary_sensor/smarthouse_gaming_pc1_in_game/config',
-        f'{b.prefix}/binary_sensor/smarthouse_gaming_pc1_gaming_active/config',
-    }
-    assert expected <= tombstones
-    assert tombstones.isdisjoint(keep)
-    assert all('pc2' not in topic and '#' not in topic and '+' not in topic
-               for topic in tombstones)
-    assert all(c.kwargs == {'qos': 1, 'retain': True}
-               for c in calls if c.args[0] in expected)
-    assert any(topic.endswith('_terminate_game/config') for topic in keep)
-    assert any(topic.endswith('_lock_pc/config') for topic in keep)
-    assert any(topic.endswith('_uptime/config') for topic in keep)
+    from gaming_control.discovery import obsolete_discovery_topics
+    native = [c for c in calls if c.args[0].endswith('/config')]
+    assert {c.args[0] for c in native} == set(obsolete_discovery_topics(b.id, b.prefix))
+    assert all(c.args[1] == b'' and c.kwargs == {'qos': 1, 'retain': True}
+               for c in native)
+    assert any(c.args[0] == b.root + '/discovery' for c in calls)
+
+
+def test_failed_native_discovery_cleanup_retries_before_online():
+    b = connected_bridge()
+    good = b.client.publish.return_value
+    lost = Mock(rc=mqtt.MQTT_ERR_SUCCESS)
+    lost.is_published.return_value = False
+    b.client.publish.side_effect = lambda topic, value, **kw: (
+        lost if topic.endswith('/config') else good)
+    assert not b.publish({}, 100)
+    assert b.synced_generation is None
+    assert b.refresh_requested
+    assert not any(c.args[:2] == (b.root + '/availability', 'online')
+                   for c in b.client.publish.call_args_list)
+    b.client.publish.side_effect = None
+    assert b.publish({}, 101)
 
 
 def test_no_rules_do_not_accept_terminate_and_retract_native_button():
@@ -265,7 +265,6 @@ def test_no_rules_do_not_accept_terminate_and_retract_native_button():
     tombstones = [c for c in b.client.publish.call_args_list if c.args[:2] == (topic, b"")]
     assert len(tombstones) == 1
     assert tombstones[0].kwargs == {"qos": 1, "retain": True}
-    assert topic not in b.configs
     discovery_messages = [c for c in b.client.publish.call_args_list
                           if c.args[0] == b.root + "/discovery"]
     assert json.loads(discovery_messages[-1].args[1])["actions"] == ["lock_pc"]

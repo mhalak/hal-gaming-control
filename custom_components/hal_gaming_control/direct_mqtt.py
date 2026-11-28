@@ -1,4 +1,4 @@
-"""Scoped MQTT telemetry and controls for HA installations with discovery disabled."""
+"""HAL-owned MQTT telemetry and controls."""
 from time import monotonic, time
 from datetime import timedelta
 
@@ -25,12 +25,6 @@ def format_uptime(seconds):
     hours, rem = divmod(rem, 3600)
     minutes, rest = divmod(rem, 60)
     return f"{days}d {hours}h {minutes}m {rest}s"
-
-
-def direct_mode(hass):
-    entries = hass.config_entries.async_entries("mqtt")
-    # Match the MQTT integration's merged config, not discovery-source of the PC.
-    return bool(entries and not (dict(entries[0].data) | dict(entries[0].options)).get("discovery", True))
 
 
 class DirectEntity(Entity):

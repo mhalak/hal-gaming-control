@@ -9,7 +9,6 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
 from datetime import timedelta
 from .const import DEFAULTS, DOMAIN, SCAN_SECONDS
-from .direct_mqtt import direct_mode
 from .foreground_source import ForegroundSource
 from .error_registry import ErrorRegistry
 from .foreground_store import ForegroundStore, ForegroundStoreError
@@ -32,7 +31,6 @@ class GamingCoordinator(DataUpdateCoordinator):
         self.policy_options = self.policy_snapshot(entry.options)
         self.policy_data = dict(entry.data)
         self.device_id = entry.data["device_id"]
-        self.direct = direct_mode(hass)
         self.games = entry.data["games"]
         # Manual buttons use the advertised action capabilities; no auto-enforcement.
         self.advertised = entry.data["actions"]
@@ -195,9 +193,7 @@ class GamingCoordinator(DataUpdateCoordinator):
 
     def entity_id(self, domain, key):
         registry = er.async_get(self.hass)
-        if self.direct:
-            return registry.async_get_entity_id(domain, DOMAIN, f"{self.device_id}_{key}")
-        return registry.async_get_entity_id(domain, "mqtt", f"smarthouse_gaming_{self.device_id}_{key}")
+        return registry.async_get_entity_id(domain, DOMAIN, f"{self.device_id}_{key}")
 
     async def _async_refresh_holiday_cache(self, now):
         """At most hourly, preserve existing validated data if refresh fails."""

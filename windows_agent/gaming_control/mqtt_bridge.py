@@ -18,7 +18,7 @@ from .popup_protocol import PopupOrder, parse_popup
 from .targeted_terminate import TARGET_TTL, parse_target_request
 from .ota_mqtt import OtaMqttReceiver
 from .update_control import parse_request, installed_version, installed_build_sha
-from .discovery import discovery, obsolete_discovery_topics, terminate_discovery_topic
+from .discovery import obsolete_discovery_topics
 from .unified_telemetry import (
     PERIOD_S as TELEMETRY_PERIOD, EXPIRY_S as TELEMETRY_EXPIRY,
     MAX_SEQUENCE as TELEMETRY_MAX_SEQUENCE, sample_age_ms,
@@ -201,8 +201,6 @@ class Bridge:
         self._target_enabled = not self._termination_enabled
         self.advertised_commands = (list(COMMANDS) if self._termination_enabled
                                     else ['lock_pc'])
-        self.configs = discovery(self.id, dev['name'], self.prefix,
-                                 terminate_enabled=self._termination_enabled)
         self.metadata = {'protocol_version': 1, 'device_id': self.id,
                          'name': dev['name'], 'games': sorted({r['name'] for r in config.get('games', [])}),
                          'actions': list(self.advertised_commands)}
@@ -447,7 +445,8 @@ class Bridge:
         if not self._same_connection(generation):
             return False
         try:
-            info = self.client.publish(topic, str(value), qos=1, retain=True)
+            info = self.client.publish(topic, value if isinstance(value, bytes) else str(value),
+                                       qos=1, retain=True)
             if info.rc != mqtt.MQTT_ERR_SUCCESS:
                 return False
             info.wait_for_publish(timeout=STATE_ACK_TIMEOUT)
@@ -464,19 +463,15 @@ class Bridge:
         self._retained(self.root + '/availability', 'offline', generation)
         LOG.warning('MQTT telemetry sync incomplete; retrying full snapshot')
 
-    def _refresh_discovery(self):
+    def _refresh_discovery(self, generation):
+        """Retire native discovery; advertise only HAL device metadata."""
         self.last.clear()
         self.last_full = float('-inf')
         for topic in obsolete_discovery_topics(self.id, self.prefix):
-            self.client.publish(topic, b'', qos=1, retain=True)
-        if not self._termination_enabled:
-            # Retire only our exact previously advertised native MQTT button.
-            # Never wildcard-delete discovery or another PC's entities.
-            topic = terminate_discovery_topic(self.id, self.prefix)
-            self.client.publish(topic, b'', qos=1, retain=True)
-        self.client.publish(self.root + '/discovery', json.dumps(self.metadata), qos=1, retain=True)
-        for topic, data in self.configs.items():
-            self.client.publish(topic, json.dumps(data), qos=1, retain=True)
+            if not self._retained(topic, b'', generation):
+                return False
+        return self._retained(self.root + '/discovery',
+                              json.dumps(self.metadata), generation)
 
     @staticmethod
     def _snapshot_values(game_values, uptime, full):
@@ -547,8 +542,8 @@ class Bridge:
             self._invalidate(generation)
             return False
         if refresh or initial:
-            self._refresh_discovery()
-            if not self._clear_legacy_retained(generation):
+            if (not self._refresh_discovery(generation)
+                    or not self._clear_legacy_retained(generation)):
                 self._invalidate(generation)
                 return False
         if initial:
