@@ -1,3 +1,10 @@
+## 0.19.6 — HAL-only MQTT entity ownership (#299)
+
+- Remove Native/Scoped entity ownership branching. HAL owns Uptime and supported actions regardless of the global MQTT discovery setting; internal device metadata discovery and Unified v3 telemetry are unchanged.
+- Windows 0.5.6 stops advertising native MQTT entities and acknowledges empty retained payloads for its exact former discovery config topics. Upgrade Windows first, then HA; verify duplicate entities disappear.
+- Preserve existing HAL unique IDs, settings, journals, budgets and Recorder data. No history transfer. Former native-only entities may require manual dashboard or automation reference updates.
+- Preview 57 / Windows 0.5.6. Source candidate; publication, local package build and physical acceptance are separate.
+
 ## 0.19.5 — Diagnostic Activity causes (#296)
 
 - Publish one entity-scoped native Logbook integration event on each actual Error state or diagnostic reason transition, including recovery. Attach an independent context at state-write time; preserve recent user/automation context and do not reuse autonomous cause contexts for later writes. The cause name includes the human explanation and message includes available measured evidence. Full structured evidence remains in sensor attributes.
