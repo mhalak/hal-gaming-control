@@ -63,9 +63,7 @@ async def setup_device(hass, device="pc1", *, direct=False, options=None):
                               "process": "RobloxPlayerBeta.exe",
                               "signature": None}]})
     entry.add_to_hass(hass)
-    with patch("custom_components.hal_gaming_control.coordinator.direct_mode",
-               return_value=direct):
-        assert await hass.config_entries.async_setup(entry.entry_id)
+    assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     entity_id = er.async_get(hass).async_get_entity_id(
         "button", DOMAIN, device + "_terminate_tracked_game")
