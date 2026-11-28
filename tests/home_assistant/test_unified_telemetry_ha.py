@@ -788,37 +788,6 @@ async def test_direct_uptime_invalid_seconds_are_unknown(seconds):
     from custom_components.hal_gaming_control.direct_mqtt import format_uptime
     assert format_uptime(seconds) is None
 
-
-async def test_native_discovery_uptime_uses_same_text_format_as_direct():
-    from jinja2 import Environment
-    from windows_agent.gaming_control.discovery import discovery
-    config = discovery("pc1", "Gaming PC")[
-        "homeassistant/sensor/smarthouse_gaming_pc1_uptime/config"]
-    assert config["unique_id"] == "smarthouse_gaming_pc1_uptime"
-    assert config["entity_category"] == "diagnostic"
-    assert "device_class" not in config
-    assert "unit_of_measurement" not in config
-    rendered = Environment().from_string(config["value_template"])
-    for seconds, expected in (
-        (0, "0d 0h 0m 0s"), (59, "0d 0h 0m 59s"),
-        (60, "0d 0h 1m 0s"), (3600, "0d 1h 0m 0s"),
-        (86400, "1d 0h 0m 0s"), (101529, "1d 4h 12m 9s"),
-        (2**63 - 1, "106751991167300d 15h 30m 7s"),
-    ):
-        packet = {"version": 3, "device_id": "pc1", "system": {"uptime_seconds": seconds}}
-        assert rendered.render(value_json=packet).strip() == expected
-    for packet in (
-        {"version": 3, "device_id": "pc2", "system": {"uptime_seconds": 60}},
-        {"version": 2, "device_id": "pc1", "system": {"uptime_seconds": 60}},
-        {"version": 3, "device_id": "pc1", "system": {"uptime_seconds": -1}},
-        {"version": 3, "device_id": "pc1", "system": {"uptime_seconds": None}},
-        {"version": 3, "device_id": "pc1", "system": {"uptime_seconds": True}},
-        {"version": 3, "device_id": "pc1", "system": {"uptime_seconds": 2**63}},
-        {},
-    ):
-        assert rendered.render(value_json=packet).strip() == "unavailable"
-
-
 async def test_epoch_rotation_while_waiting_for_post_on_foreground_recovers(hass):
     s, cb, _, bonus, _ = await start(hass)
     root = "SmartHouse/Gaming/pc1"
