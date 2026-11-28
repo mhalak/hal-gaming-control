@@ -54,10 +54,8 @@ async def test_manual_targeted_action_never_sends_unauthorized_kill(
         options={"tracked_apps": [
             {"process": "RobloxPlayerBeta.exe", "signature": None, "name": "Roblox"}]})
     entry.add_to_hass(hass)
-    with patch("custom_components.hal_gaming_control.coordinator.direct_mode",
-               return_value=direct):
-        assert await hass.config_entries.async_setup(entry.entry_id)
-        await hass.async_block_till_done()
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
 
     reg = er.async_get(hass)
     eid = reg.async_get_entity_id("button", DOMAIN, "pc1_terminate_tracked_game")
@@ -108,10 +106,8 @@ async def test_untracked_foreground_never_exposes_termination(
     entry = MockConfigEntry(domain=DOMAIN, title="PC 1", unique_id="pc1", data=DATA,
                             options={"tracked_apps": []})
     entry.add_to_hass(hass)
-    with patch("custom_components.hal_gaming_control.coordinator.direct_mode",
-               return_value=True):
-        assert await hass.config_entries.async_setup(entry.entry_id)
-        await hass.async_block_till_done()
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
     eid = er.async_get(hass).async_get_entity_id(
         "button", DOMAIN, "pc1_terminate_tracked_game")
     assert eid
