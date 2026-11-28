@@ -22,7 +22,7 @@ Each observation is validated against its own sample age. Epoch/sequence and tim
 - `state/foreground_candidate` provides a short-lived, non-retained enrollment hint for tracked applications. The editor matches it against the **v3** foreground snapshot before offering Add.
 - `state/terminate_offer` and `command/terminate_target` use separate short-lived tokens for a verified, explicitly tracked process; a game quota reaching its limit alone does not initiate a termination.
 - `update/status`, signed OTA transport and acknowledgements remain isolated from the monitoring stream.
-- Native MQTT discovery continues to expose its existing Uptime entity, with `state_topic` pointed at `state/telemetry` and a bounded `system.uptime_seconds` template.
+- HAL owns the Uptime entity and derives it from `system.uptime_seconds` in validated v3 telemetry. Standard MQTT discovery config advertisements are removed; only exact former HAL-owned config topics receive empty retained cleanup payloads.
 
 A control message's own version number may be 1 or 2 without introducing another **monitoring** protocol.
 
