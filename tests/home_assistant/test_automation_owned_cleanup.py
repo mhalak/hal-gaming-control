@@ -68,8 +68,7 @@ async def test_legacy_configured_actions_never_publish_automatically(hass, direc
     entry = MockConfigEntry(domain=DOMAIN, data=DATA, unique_id="pc1", options={
         "enabled": True, "daily": 0, "actions": ["terminate_game", "lock_pc"]})
     entry.add_to_hass(hass)
-    with patch("custom_components.hal_gaming_control.coordinator.direct_mode", return_value=direct):
-        c = GamingCoordinator(hass, entry)
+    c = GamingCoordinator(hass, entry)
     # Historical scalar entities are no longer an authoritative fallback.
     hass.states.async_set("sensor.test_game", "Roblox")
     hass.states.async_set("binary_sensor.test_in_game", "on")
