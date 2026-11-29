@@ -607,7 +607,7 @@ def test_smart_receipt_schedule_continuous_and_idle():
     snapshot = effective_snapshot(options, totals, later, "pc1", ready=True)
     idle = smart_receipt(options, totals, later, "pc1", snapshot, ())
     assert [(r.title, r.seconds) for r in idle.lines if "Parent Bonus" not in r.title] == [
-        ("Daily Budget", 3600), ("Expired Schedule Bonus", -600)]
+        ("Daily Budget (Schedule Adjusted)", 3600), ("Expired Schedule Bonus", -600)]
     assert idle.remaining == 1200 and idle.total == 4800
     played = {"daily": 5100, "weekly": 5100}
     snapshot = effective_snapshot(options, played, later, "pc1", ready=True)

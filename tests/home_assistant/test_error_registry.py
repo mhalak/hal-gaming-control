@@ -206,3 +206,36 @@ def test_wait_reason_distinguishes_discovery_first_packet_and_timeout():
     assert attrs["reason_code"] == "HA_TELEMETRY_MISSING"
     assert attrs["transition_evidence"]["freshness_limit_seconds"] == 10
     source.close()
+
+
+def test_missing_termination_offer_is_visible_after_grace_and_requires_recovery():
+    from custom_components.hal_gaming_control.restriction_dispatch import RestrictionOfferHealth
+
+    tick = [0.]
+    registry = ErrorRegistry(clock=lambda: tick[0], timestamp=lambda: str(tick[0]))
+    registry.health = "Online"
+    registry.remote_status = "Current"
+    health = RestrictionOfferHealth(registry, clock=lambda: tick[0])
+    code = "HA_RESTRICTION_OFFER_MISSING"
+
+    health.observe(ready=True, game="Roblox", reasons=["schedule"], offer_available=False)
+    tick[0] = 14
+    health.observe(ready=True, game="Roblox", reasons=["schedule"], offer_available=False)
+    assert registry.snapshot(ready=True)["state"] == "OK"
+    tick[0] = 15
+    health.observe(ready=True, game="Roblox", reasons=["schedule"], offer_available=False)
+    assert registry.snapshot(ready=True)["attributes"]["code"] == code
+    health.observe(ready=False, game=None, reasons=None, offer_available=False)
+    assert registry.snapshot()["attributes"]["code"] == code
+    health.observe(ready=True, game="Roblox", reasons=["schedule"], offer_available=True)
+    assert registry.snapshot(ready=True)["state"] == "OK"
+
+    tick[0] = 20
+    health.observe(ready=True, game="Roblox", reasons=["schedule"], offer_available=False)
+    tick[0] = 35
+    health.observe(ready=True, game="Roblox", reasons=["schedule"], offer_available=False)
+    assert registry.snapshot()["attributes"]["code"] == code
+    health.observe(ready=True, game=None, reasons=["schedule"], offer_available=False)
+    assert registry.snapshot(ready=True)["state"] == "OK"
+    assert registry.snapshot()["attributes"]["last_resolved_error"]["code"] == code
+    assert ErrorRegistry().snapshot()["attributes"]["active_error_count"] == 0

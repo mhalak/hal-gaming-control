@@ -1,33 +1,12 @@
 """Shared live Smart Parent Bonus control; HA commits a single journal candidate."""
-from datetime import datetime, time
-
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
 
 from .const import DEFAULTS
 from .gaming_penalty import active_penalties
-from .parent_bonus import _journal
-from .rule_engine import inside_weekly_schedule
 from .smart_bonus_transaction import prepare_grant, prepare_sync_grant
 from .smart_policy import effective_snapshot
-from .smart_schedule import _day_boundaries, _utc
 
-
-def _schedule_ended_today(options, now, device_id):
-    """Allow reopening after an actual earlier window, not before today's first window."""
-    current = _utc(now)
-    midnight = _utc(datetime.combine(now.date(), time.min, tzinfo=now.tzinfo))
-    points = _day_boundaries(now.date(), now.tzinfo, options) | {midnight}
-    if any(midnight <= point < current and inside_weekly_schedule(
-            point.astimezone(now.tzinfo), options) for point in points):
-        return True
-    for row in _journal(options)["events"]:
-        if row["device_id"] != device_id or row["status"] != "active":
-            continue
-        end = (row.get("smart_adjustments") or {}).get("schedule_end_utc")
-        if end and midnight < datetime.fromisoformat(end) <= current:
-            return True
-    return False
 
 
 def _live_grant_context(options, device_id, now, totals, *, ready):
@@ -46,8 +25,6 @@ def _live_grant_context(options, device_id, now, totals, *, ready):
         raise ValueError("Undo a gaming penalty before granting time against penalty debt")
     if snapshot.selection.status != "limited":
         raise ValueError("Smart Bonus requires enabled rules and a known finite effective budget")
-    if snapshot.schedule.remaining_seconds == 0 and not _schedule_ended_today(settings, now, device_id):
-        raise ValueError("Cannot reopen schedule before today's first allowed window")
     return snapshot.base_balances, settings if settings["schedule_enabled"] else None
 
 

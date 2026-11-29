@@ -8,7 +8,7 @@ from .const import DEFAULTS
 from .public_holidays import weekend_equivalent
 from .unlimited_bonus import credit_seconds
 from .parent_bonus import _journal, grant_seconds, parent_bonus_legacy_today
-from .rule_engine import effective_budget_limit, windows
+from .rule_engine import _schedule_for_date, effective_budget_limit, windows
 from .screen_idle_bonus import screen_idle_events_today
 
 
@@ -183,12 +183,15 @@ def _schedule_lines(options, rows, now, totals, snapshot, segments, titles):
     played = min(used, sum(max(0, min(end, last) - max(start, first))
                             for start, end in elapsed for first, last, _ in segments))
     regular = max(0, remaining - _duration(future))
-    label = "Daily Budget (Schedule Adjusted)" if regular else "Daily Budget"
+    label = "Daily Budget (Schedule Adjusted)"
     credit = credit_seconds(totals, "daily")
     lines = [ReceiptLine(label, used - played - credit)]
     if credit:
         lines.append(ReceiptLine("Unlimited Bonus", credit))
-    if regular:
+    if snapshot.schedule.remaining_seconds == 0:
+        start, end = _schedule_for_date(DEFAULTS | options, now.date())
+        lines.append(ReceiptLine(f"Schedule closed ({start:%H:%M}–{end:%H:%M})", 0))
+    elif regular:
         lines.append(ReceiptLine("Until Schedule Limit", regular))
     lines.extend(parents)
     expired = max(0, _duration(elapsed) - played)

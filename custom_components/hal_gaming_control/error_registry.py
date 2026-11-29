@@ -6,6 +6,8 @@ from .diagnostic_protocol import WINDOWS_ERRORS
 from .diagnostic_evidence import IncidentHistory
 
 CATALOG = {
+    "HA_RESTRICTION_OFFER_MISSING": ("error", "Restricted game cannot be terminated",
+                                     "Check agent termination offers and MQTT delivery."),
     "HA_STORAGE_FAILURE": ("critical", "Storage failure", "Check HA storage and logs."),
     "HA_INVALID_BUDGET": ("error", "Invalid gaming budget data", "Check bonus journal and logs."),
     "HA_CLOCK_SKEW": ("error", "Clock synchronization error", "Synchronize Windows and HA clocks."),

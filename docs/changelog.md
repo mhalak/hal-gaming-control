@@ -8,11 +8,16 @@ This is the **human-readable development changelog**. For full technical release
 
 > **Preview software, not a deployment log.** Version numbers below describe changes recorded in source; they do **not** prove that a tagged GitHub Release, a signed Windows installer or an update on any real PC/HA instance exists. Always check the deployed build and the [current compatibility/deployment instructions](known_limitations.md).
 
-**Current source (Preview 56):** **Home Assistant 0.19.5** and **Windows agent 0.5.5**. These are **independently versioned**; a newer HA version does not imply a Windows update and vice versa. For the latest declared versions, see the always-updated [`release.json`](../release.json) rather than assuming this dated snapshot is still current.
+**Current source (Preview 57):** **Home Assistant 0.19.6** and **Windows agent 0.5.5**. These are **independently versioned**; a newer HA version does not imply a Windows update and vice versa. For the latest declared versions, see the always-updated [`release.json`](../release.json) rather than assuming this dated snapshot is still current.
 
 **🚨 BREAKING CHANGE** means an upgrade can require manual action or break compatibility with prior configs, entity IDs or MQTT payloads. Follow the linked migration instructions before updating; do not assume a normal in-place upgrade is safe.
 
 ## Home Assistant integration
+
+### 0.19.6 — Closed schedule receipt and restriction diagnostics
+- Show a closed schedule explicitly even when it permits zero minutes, and identify the adjusted daily accounting.
+- Allow an explicit parent bonus to temporarily open a closed window before the first scheduled start; keep recurring settings and suspension/penalty guards unchanged.
+- Report missing verified termination capability during sustained restricted play in the existing Error state sensor. No automatic enforcement or MQTT contract change.
 
 ### 0.19.5 — Native diagnostic Activity causes (#296)
 - Record a concise native Logbook cause per semantic Error state transition, linked to the actual sensor state context. Preserve full incident evidence in attributes; no event for unchanged state/reason. Native frontend rendering depends on HA version and Recorder filters.
