@@ -1,3 +1,8 @@
+## 0.19.6 — Closed schedule receipt and restriction diagnostics
+- Explain closed schedule and adjusted budget in Budget overview; support immediate parent grants before the first scheduled window.
+- Diagnose sustained absence of a valid termination offer during verified restricted gameplay. No new entity or MQTT protocol change.
+- Preview 57 / Windows 0.5.5 unchanged; physical enforcement validation remains under #280.
+
 ## 0.19.5 — Diagnostic Activity causes (#296)
 
 - Publish one entity-scoped native Logbook integration event on each actual Error state or diagnostic reason transition, including recovery. Attach an independent context at state-write time; preserve recent user/automation context and do not reuse autonomous cause contexts for later writes. The cause name includes the human explanation and message includes available measured evidence. Full structured evidence remains in sensor attributes.

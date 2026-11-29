@@ -17,6 +17,7 @@ from .screen_idle_bonus import maybe_add_screen_idle_grant
 from .unlimited_bonus import KEY as UNLIMITED_KEY, live_unlimited_credits, record_override
 from .rule_engine import violations
 from .targeted_action import TargetedTermination
+from .restriction_dispatch import RestrictionOfferHealth
 from .popup_control import PopupControl
 from .holiday_provider import async_refresh_calendar, cache_needs_refresh
 from .public_holidays import ENABLED
@@ -36,6 +37,7 @@ class GamingCoordinator(DataUpdateCoordinator):
         self.advertised = entry.data["actions"]
         self.foreground = None
         self.errors = ErrorRegistry()
+        self.restriction_health = RestrictionOfferHealth(self.errors)
         self.foreground_store = None
         self.cutover_since = None
         self.storage_healthy = False
@@ -165,6 +167,8 @@ class GamingCoordinator(DataUpdateCoordinator):
         # Confirmed intervals are a lower bound; gaps are never known idle.
         # The restriction signal is policy-only; never publish a command here.
         reasons = violations(self.options, totals, now, active, device_id=self.device_id) if ready else None
+        self.restriction_health.observe(ready=ready, game=active[0] if active else None,
+                                        reasons=reasons, offer_available=bool(active and reasons and self.termination.available))
         return {"ready": ready, "online": ready, "active_game": alias if ready else None,
                 # UI-only fresh Windows observation: may remain Roblox while
                 # screen OFF forces the independent accounting game to idle.
