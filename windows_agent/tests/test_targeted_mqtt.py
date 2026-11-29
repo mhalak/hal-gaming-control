@@ -181,3 +181,43 @@ def test_upgrade_with_stale_catalog_uses_only_ha_targeted_control():
         b.on_message(b.client, None, SimpleNamespace(
             topic=b.root + "/command/terminate_game", payload=b"PRESS", retain=False))
         assert list(b.drain_commands()) == []
+
+
+def test_target_result_reports_only_scoped_outcome():
+    b = bridge()
+    b.client.publish.reset_mock()
+    for success, outcome in [(True, "terminated"), (False, "rejected")]:
+        assert b.publish_target_result("a" * 32, success)
+        call = b.client.publish.call_args
+        assert call.args[0] == b.root + "/state/terminate_result"
+        assert json.loads(call.args[1]) == {
+            "version": 1, "device_id": "pc1",
+            "request_id": "a" * 32, "outcome": outcome,
+        }
+        assert call.kwargs["qos"] == 0
+        assert call.kwargs["retain"] is False
+        assert call.kwargs["properties"].MessageExpiryInterval == 5
+
+
+def test_target_result_rejects_invalid_id_and_unsynchronized_connection():
+    b = bridge()
+    b.client.publish.reset_mock()
+    for invalid in (None, "", "A" * 32, "a" * 31, "path/to/private"):
+        assert not b.publish_target_result(invalid, True)
+    b.synced_generation = None
+    assert not b.publish_target_result("a" * 32, True)
+    b.client.publish.assert_not_called()
+
+
+def test_target_result_transport_failure_and_connection_race_fail_closed():
+    b = bridge()
+    b.client.publish.reset_mock()
+    with patch.object(b, "_same_connection", return_value=False):
+        assert not b.publish_target_result("a" * 32, True)
+    b.client.publish.assert_not_called()
+    for error in (RuntimeError("transport"), ValueError("transport"), OSError("transport")):
+        b.client.publish.side_effect = error
+        assert not b.publish_target_result("a" * 32, True)
+    b.client.publish.side_effect = None
+    b.client.publish.return_value.rc = mqtt.MQTT_ERR_NO_CONN
+    assert not b.publish_target_result("a" * 32, True)

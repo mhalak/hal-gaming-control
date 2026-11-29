@@ -125,7 +125,13 @@ async def test_global_discovery_setting_does_not_change_hal_entities(hass, enabl
     entry = MockConfigEntry(domain=DOMAIN,title=DATA["name"],unique_id="pc1",data=DATA)
     entry.add_to_hass(hass)
     mqtt_entry = hass.config_entries.async_entries("mqtt")[0]
-    hass.config_entries.async_update_entry(mqtt_entry, options={**mqtt_entry.options, "discovery": discovery_enabled})
+    # This tests HAL entity setup under either persisted setting, not a live
+    # MQTT reconfiguration. A reload replaces the fixture-owned mock client.
+    with patch.object(hass.config_entries, "async_reload", new_callable=AsyncMock):
+        hass.config_entries.async_update_entry(
+            mqtt_entry, options={**mqtt_entry.options, "discovery": discovery_enabled})
+        await hass.async_block_till_done()
+    assert mqtt_entry.options["discovery"] is discovery_enabled
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     registry = er.async_get(hass)
