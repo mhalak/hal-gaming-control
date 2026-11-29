@@ -1,3 +1,8 @@
+## 0.19.7 — HA-authoritative termination clean cut (#280)
+- Retire the obsolete direct Terminate game button and fixed MQTT PRESS path. Keep the existing targeted button and native service, Lock PC, device identities, budget history and tracked applications.
+- Clear obsolete game names/action selections from HA configuration and prevent Profile Copy from restoring legacy options. Discovery v1 shape and unified v3 wire contract are unchanged.
+- Preview 59 / Windows 0.5.6. Use the native restriction_violated trigger rather than a zero-crossing for enforcement; supervised physical acceptance is pending.
+
 ## 0.19.6 — Closed schedule receipt and restriction diagnostics
 - Explain closed schedule and adjusted budget in Budget overview; support immediate parent grants before the first scheduled window.
 - Diagnose sustained absence of a valid termination offer during verified restricted gameplay. No new entity or MQTT protocol change.

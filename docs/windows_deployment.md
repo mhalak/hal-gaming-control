@@ -87,7 +87,7 @@ Copy-Item .\config.example.yaml .\config.yaml
 notepad .\config.yaml
 ```
 
-Set the MQTT connection fields. No device ID, display name or local app rules are needed on new PCs. The following example uses optional TLS; the broker must have TLS enabled on the given port. Legacy termination rules are still accepted when upgrading an old PC.
+Set the MQTT connection fields. No device ID, display name or local app rules are needed on new PCs. The following example uses optional TLS; the broker must have TLS enabled on the given port. Windows 0.5.6 ignores any retired local games rules when upgrading an old PC.
 
 ```yaml
 mqtt:

@@ -9,6 +9,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
 from datetime import timedelta
 from .const import DEFAULTS, DOMAIN, SCAN_SECONDS
+from .action_registry import ACTION_REGISTRY
 from .foreground_source import ForegroundSource
 from .error_registry import ErrorRegistry
 from .foreground_store import ForegroundStore, ForegroundStoreError
@@ -32,9 +33,8 @@ class GamingCoordinator(DataUpdateCoordinator):
         self.policy_options = self.policy_snapshot(entry.options)
         self.policy_data = dict(entry.data)
         self.device_id = entry.data["device_id"]
-        self.games = entry.data["games"]
         # Manual buttons use the advertised action capabilities; no auto-enforcement.
-        self.advertised = entry.data["actions"]
+        self.advertised = [key for key in ACTION_REGISTRY if key in entry.data.get("actions", [])]
         self.foreground = None
         self.errors = ErrorRegistry()
         self.restriction_health = RestrictionOfferHealth(self.errors)
@@ -193,7 +193,7 @@ class GamingCoordinator(DataUpdateCoordinator):
     @property
     def options(self):
         return DEFAULTS | {k: v for k, v in self.entry.options.items() if k not in {"weekend_total", "weekend_daily",
-                    "screen_idle_enabled", "screen_idle_acknowledged"}}
+                    "screen_idle_enabled", "screen_idle_acknowledged", "actions"}}
 
     def entity_id(self, domain, key):
         registry = er.async_get(self.hass)

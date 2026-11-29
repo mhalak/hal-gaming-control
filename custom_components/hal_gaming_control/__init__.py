@@ -23,16 +23,19 @@ async def async_setup_entry(hass, entry):
     from homeassistant.helpers.event import async_track_time_interval
     from datetime import timedelta
     from .coordinator import GamingCoordinator
+    from .action_registry import ACTION_REGISTRY
     if not await mqtt.async_wait_for_mqtt_client(hass):
         raise ConfigEntryNotReady("MQTT unavailable")
     # One clean cut of retired policy switches; preserve every unrelated
     # setting, daily/weekly budget, tracked app and bonus journal.
     obsolete = {"unified_telemetry_enabled", "screen_idle_enabled",
-                "screen_idle_acknowledged"}
-    if obsolete.intersection(entry.options):
-        hass.config_entries.async_update_entry(
-            entry, options={key: value for key, value in entry.options.items()
-                            if key not in obsolete})
+                "screen_idle_acknowledged", "actions"}
+    data = dict(entry.data)
+    data["games"] = []
+    data["actions"] = [key for key in ACTION_REGISTRY if key in data.get("actions", [])]
+    options = {key: value for key, value in entry.options.items() if key not in obsolete}
+    if data != entry.data or options != entry.options:
+        hass.config_entries.async_update_entry(entry, data=data, options=options)
     coordinator = GamingCoordinator(hass, entry)
     try:
         await coordinator.async_start_foreground()
@@ -105,5 +108,6 @@ def _remove_legacy_statistics(hass, entry):
              (key in old_sensors or re.fullmatch(r"played_game_[0-9a-f]{16}", key)))
                 or (domain == "binary_sensor" and key == "allowed")
                 or (domain == "number" and key in {"daily_limit", "weekly_limit", "weekend_daily_limit"})
-                or (domain == "select" and key in {"add_action", "remove_action"})):
+                or (domain == "select" and key in {"add_action", "remove_action"})
+                or (domain == "button" and key == "terminate_game")):
             registry.async_remove(entity.entity_id)

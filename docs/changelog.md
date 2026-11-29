@@ -8,11 +8,16 @@ This is the **human-readable development changelog**. For full technical release
 
 > **Preview software, not a deployment log.** Version numbers below describe changes recorded in source; they do **not** prove that a tagged GitHub Release, a signed Windows installer or an update on any real PC/HA instance exists. Always check the deployed build and the [current compatibility/deployment instructions](known_limitations.md).
 
-**Current source (Preview 58):** **Home Assistant 0.19.6** and **Windows agent 0.5.6**. These are **independently versioned**; a newer HA version does not imply a Windows update and vice versa. For the latest declared versions, see the always-updated [`release.json`](../release.json) rather than assuming this dated snapshot is still current.
+**Current source (Preview 59):** **Home Assistant 0.19.7** and **Windows agent 0.5.6**. These are **independently versioned**; a newer HA version does not imply a Windows update and vice versa. For the latest declared versions, see the always-updated [`release.json`](../release.json) rather than assuming this dated snapshot is still current.
 
 **🚨 BREAKING CHANGE** means an upgrade can require manual action or break compatibility with prior configs, entity IDs or MQTT payloads. Follow the linked migration instructions before updating; do not assume a normal in-place upgrade is safe.
 
 ## Home Assistant integration
+
+### 0.19.7 — HA-authoritative termination clean cut (#280)
+- Retire the old direct Terminate game button and fixed PRESS command. The existing Terminate active game button and native terminate_game service retain the verified one-process protocol and entity ID.
+- Remove obsolete local game names and action selections from HA configuration, keep Lock PC and device-scoped registry identity. Profile Copy no longer transfers the retired actions option; budgets, tracked apps, bonus journals and Recorder history are preserved.
+- Requires Windows 0.5.6 for guaranteed targeted capability even with a stale local catalog. Replace zero-crossing enforcement automations with the native restriction_violated trigger; physical validation remains outstanding.
 
 ### 0.19.6 — Closed schedule receipt and restriction diagnostics
 - Show a closed schedule explicitly even when it permits zero minutes, and identify the adjusted daily accounting.

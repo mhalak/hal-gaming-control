@@ -7,7 +7,6 @@ class Action:
     topic: str
 
 ACTION_REGISTRY = {
-    "terminate_game": Action("Terminate game", "terminate_game"),
     "lock_pc": Action("Lock PC", "lock_pc"),
 }
 

@@ -66,7 +66,9 @@ async def test_scoped_entities_and_safe_controls(hass, enable_custom_integration
     await hass.async_block_till_done()
 
     registry = er.async_get(hass)
-    keys = {"uptime":"sensor", "terminate_game":"button", "lock_pc":"button"}
+    keys = {"uptime":"sensor", "lock_pc":"button"}
+    assert registry.async_get_entity_id("button", DOMAIN, "pc1_terminate_game") is None
+    assert registry.async_get_entity_id("button", DOMAIN, "pc1_terminate_tracked_game") is not None
     ids = {key:registry.async_get_entity_id(platform, DOMAIN, "pc1_"+key) for key,platform in keys.items()}
     assert all(ids.values())
     assert all(registry.async_get(eid) is None for eid in legacy)
@@ -103,14 +105,12 @@ async def test_scoped_entities_and_safe_controls(hass, enable_custom_integration
         assert not publish.called
         await hass.services.async_call("button","press",{"entity_id":ids["lock_pc"]},blocking=True)
         publish.assert_awaited_once_with(hass,ROOT+"/command/lock_pc","PRESS",qos=0,retain=False)
-        # An upgraded rules-free PC revokes terminate even if HA has the
-        # previously registered button. No command may reach MQTT.
+        # Legacy discovery cannot recreate the retired direct button.
         async_fire_mqtt_message(hass, ROOT+"/discovery", json.dumps(DATA | {
             "games": [], "actions": ["lock_pc"]}))
         await hass.async_block_till_done()
-        assert hass.states.get(ids["terminate_game"]).state == "unavailable"
-        await hass.services.async_call("button", "press",
-                                       {"entity_id": ids["terminate_game"]}, blocking=True)
+        assert registry.async_get_entity_id("button", DOMAIN, "pc1_terminate_game") is None
+        assert registry.async_get_entity_id("button", DOMAIN, "pc1_terminate_tracked_game") is not None
         assert publish.await_count == 1
         async_fire_mqtt_message(hass, ROOT+"/availability","offline")
         await hass.async_block_till_done()
@@ -565,32 +565,62 @@ async def test_rules_opt_in_switch_only_controls_passive_signal(
     assert await hass.config_entries.async_unload(entry.entry_id)
 
 
-async def test_direct_terminate_capability_requires_matching_live_agent_metadata():
+async def test_direct_terminate_command_is_retired():
     from types import SimpleNamespace
     from custom_components.hal_gaming_control.direct_mqtt import DirectAction
 
     c = SimpleNamespace(device_id="pc1", entry=SimpleNamespace(data={"name": "PC 1"}))
-    action = DirectAction(c, "terminate_game")
-    action._connected = action._online = True
-    assert not action.available  # No metadata received yet: fail closed.
+    with pytest.raises(ValueError, match="Unsupported gaming action"):
+        DirectAction(c, "terminate_game")
+    with pytest.raises(ValueError, match="Unsupported gaming action"):
+        DirectAction(c, "arbitrary_command")
 
-    def report(topic, data):
-        with patch.object(action, "async_write_ha_state") as write:
-            action._capabilities(SimpleNamespace(topic=topic, payload=json.dumps(data)))
-            return write.called
 
-    assert report(ROOT + "/discovery", DATA | {"games": [], "actions": ["lock_pc"]})
-    assert not action.available
-    assert not report("SmartHouse/Gaming/pc2/discovery", DATA | {"device_id": "pc2"})
-    assert not action.available
-    assert report(ROOT + "/discovery", DATA)
-    assert action.available  # Existing legacy allowlist keeps manual kill.
-    assert report(ROOT + "/discovery", DATA | {"actions": ["lock_pc"]})
-    assert not action.available
-    assert report(ROOT + "/discovery", DATA | {"games": []})
-    assert not action.available
-    assert report(ROOT + "/discovery", DATA | {"protocol_version": 99})
-    assert not action.available
+async def test_retired_button_and_policy_cleanup_is_device_scoped(
+        hass, enable_custom_integrations, mqtt_mock):
+    from homeassistant.const import Platform
+    from homeassistant.config_entries import ConfigEntryDisabler
+
+    apps = [{"process": "RobloxPlayerBeta.exe", "signature": None, "name": "Roblox"}]
+    entry = MockConfigEntry(domain=DOMAIN, title=DATA["name"], unique_id="pc1",
+                            data=DATA, options={"daily": 90, "weekly": 300,
+                                                "tracked_apps": apps,
+                                                "actions": ["terminate_game"]})
+    entry.add_to_hass(hass)
+    # HA starts all enabled entries when the integration is first loaded.
+    # Keep the other entry disabled to exercise a single-entry migration.
+    other = MockConfigEntry(domain=DOMAIN, title="Other PC", unique_id="pc2",
+                            data=DATA | {"device_id": "pc2"},
+                            disabled_by=ConfigEntryDisabler.USER)
+    other.add_to_hass(hass)
+    registry = er.async_get(hass)
+    retired = registry.async_get_or_create(Platform.BUTTON, DOMAIN, "pc1_terminate_game",
+                                           config_entry=entry).entity_id
+    unrelated = registry.async_get_or_create(Platform.BUTTON, DOMAIN, "pc2_terminate_game",
+                                             config_entry=other).entity_id
+    targeted = registry.async_get_or_create(Platform.BUTTON, DOMAIN, "pc1_terminate_tracked_game",
+                                            config_entry=entry).entity_id
+    budget = registry.async_get_or_create(Platform.SENSOR, DOMAIN, "pc1_gaming_budget_remaining",
+                                          config_entry=entry).entity_id
+    with patch.object(mqtt, "async_publish", new_callable=AsyncMock) as publish:
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        assert registry.async_get(retired) is None
+        assert registry.async_get(unrelated) is not None
+        assert registry.async_get(targeted) is not None
+        assert registry.async_get(budget) is not None
+        assert entry.options == {"daily": 90, "weekly": 300, "tracked_apps": apps}
+        assert entry.data["games"] == []
+        assert entry.data["actions"] == ["lock_pc"]
+        assert hass.services.has_service(DOMAIN, "terminate_game")
+        # Neither a stale retained advertisement nor a manual button setup
+        # may re-create the old entity or publish the fixed PRESS command.
+        async_fire_mqtt_message(hass, ROOT + "/discovery", discovery_v3())
+        await hass.async_block_till_done()
+        assert registry.async_get_entity_id("button", DOMAIN, "pc1_terminate_game") is None
+        assert not any(call.args[1].endswith("/command/terminate_game")
+                       for call in publish.await_args_list)
+    assert await hass.config_entries.async_unload(entry.entry_id)
 
 
 async def test_error_state_activity_context_is_unique_and_transition_only(
