@@ -63,10 +63,16 @@ def sample_receipt(*, used=0, ready=True, screen=True):
     return options, data
 
 
-def rows(options, data, when=None):
+@pytest.fixture(autouse=True)
+def local_timezone():
+    """Match the HA local timezone for both pure and entity-level receipts."""
     with patch("custom_components.hal_gaming_control.budget_select.dt_util.as_local",
                side_effect=lambda value: value.astimezone(TZ)):
-        return budget_select_rows(options, "pc1", data, when or at())
+        yield
+
+
+def rows(options, data, when=None):
+    return budget_select_rows(options, "pc1", data, when or at())
 
 
 def selector(*, used=0, ready=True, screen=True, refresh=None):
@@ -194,7 +200,7 @@ def test_unverified_time_is_never_misrepresented_as_zero():
 @pytest.mark.parametrize("policy,final_label", [
     ({"enabled": False}, "∑ Rules Disabled - Remaining Budget"),
     ({"unlimited": True}, "∑ Unlimited - Remaining Budget"),
-    ({"daily": -1}, "∑ Unlimited - Remaining Budget"),
+    ({"daily": -1, "weekly": -1}, "∑ Unlimited - Remaining Budget"),
 ])
 def test_no_fake_numeric_remaining_when_rules_disabled_or_unlimited(
         policy, final_label):
@@ -206,7 +212,7 @@ def test_no_fake_numeric_remaining_when_rules_disabled_or_unlimited(
 
 
 @pytest.mark.parametrize("policy", [
-    {"enabled": False}, {"unlimited": True}, {"daily": -1},
+    {"enabled": False}, {"unlimited": True}, {"daily": -1, "weekly": -1},
 ])
 def test_non_finite_policy_cannot_allow_undo(policy):
     options, data = sample_receipt()
@@ -364,3 +370,15 @@ def test_closed_schedule_receipt_always_explains_limiting_rule(hour, minute):
     assert amount(0, "Schedule closed (16:00–22:30)") in labels
     assert labels[TOTAL_ROW_INDEX:] == [total(102), played(102), remaining(0)]
     assert all(grant is None for _, grant in result)
+
+
+def test_unlimited_daily_does_not_disable_finite_weekly_budget():
+    options = {"enabled": True, "daily": -1, "weekly": 600}
+    data = {"ready": True, "totals": {"daily": 30 * 60, "weekly": 120 * 60}}
+    result = rows(options, data)
+    assert result == [
+        (amount(600, "Weekly Budget"), None),
+        (total(600), None),
+        (played(120).replace("Gaming Session", "Weekly Gaming Session"), None),
+        (remaining(480), None),
+    ]
