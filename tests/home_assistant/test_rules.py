@@ -47,9 +47,10 @@ def test_monday_boundary_and_unknown():
 def test_discovery_and_actions():
     data = {"device_id":"pc1","name":"PC 1","protocol_version":1,"games":["Roblox"],"actions":["lock_pc","evil","terminate_game"]}
     parsed = parse_discovery("SmartHouse/Gaming/pc1/discovery",json.dumps(data))
-    assert parsed["actions"] == ["terminate_game","lock_pc"]
-    assert available_actions(parsed["actions"],["lock_pc"]) == ["terminate_game"]
-    assert selected_actions(parsed["actions"],["lock_pc","lock_pc","evil","terminate_game"]) == ["lock_pc","terminate_game"]
+    assert parsed["actions"] == ["lock_pc"]
+    assert parsed["games"] == []
+    assert available_actions(parsed["actions"],["lock_pc"]) == []
+    assert selected_actions(parsed["actions"],["lock_pc","lock_pc","evil","terminate_game"]) == ["lock_pc"]
     with pytest.raises(ValueError):
         parse_discovery("SmartHouse/Gaming/pc2/discovery",json.dumps(data))
     with pytest.raises(ValueError):

@@ -916,7 +916,8 @@ async def test_profile_copy_policy_schema_defaults_and_nested_isolation():
     assert copied["weekend_bonus"] == 0
     assert copied["schedule_enabled"] is False
     assert copied["per_game"] == {}
-    assert copied["actions"] == []
+    assert "actions" not in copied
+    assert "actions" not in copy_profile({"actions": ["terminate_game"]}, {})
     assert "weekend_schedule_start" not in copied
     assert "foreign_runtime" not in copied
     assert copied["unlimited"] is True

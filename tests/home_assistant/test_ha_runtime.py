@@ -220,7 +220,7 @@ async def test_user_flow_creates_entry_with_same_data_as_confirm(hass, enable_cu
     assert result["type"] == data_entry_flow.FlowResultType.CREATE_ENTRY
     assert result["title"] == "Gaming PC 1"
     assert result["data"] == {k: v for k, v in DATA.items()
-                              if k != "unified_telemetry_protocol"}
+                              if k not in {"unified_telemetry_protocol", "games", "actions"}} | {"games": [], "actions": ["lock_pc"]}
     assert result["result"].unique_id == "pc1"
     fake_mqtt.unsub.assert_called_once()
 
@@ -235,7 +235,7 @@ async def test_user_flow_data_identical_to_mqtt_path(hass, enable_custom_integra
     assert set(result["data"]) == set(mqtt_result["data"])
     assert result["data"] == {k: v for k, v in
                               {**DATA, "device_id": "pc2"}.items()
-                              if k != "unified_telemetry_protocol"}
+                              if k not in {"unified_telemetry_protocol", "games", "actions"}} | {"games": [], "actions": ["lock_pc"]}
 
 
 async def test_user_flow_two_devices_selectable(hass, enable_custom_integrations, fake_mqtt):
@@ -246,7 +246,7 @@ async def test_user_flow_two_devices_selectable(hass, enable_custom_integrations
     assert labels == {"pc1": "Gaming PC 1 (pc1)", "pc2": "Gaming PC 2 (pc2)"}
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {"device": "pc2"})
     assert result["data"] == {k: v for k, v in DATA2.items()
-                              if k != "unified_telemetry_protocol"}
+                              if k not in {"unified_telemetry_protocol", "games", "actions"}} | {"games": [], "actions": ["lock_pc"]}
     assert result["result"].unique_id == "pc2"
 
 
@@ -442,7 +442,7 @@ async def test_mqtt_path_regression_confirm_creates_entry(hass, enable_custom_in
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
     assert result["type"] == data_entry_flow.FlowResultType.CREATE_ENTRY
     assert result["data"] == {k: v for k, v in DATA.items()
-                              if k != "unified_telemetry_protocol"}
+                              if k not in {"unified_telemetry_protocol", "games", "actions"}} | {"games": [], "actions": ["lock_pc"]}
     assert result["result"].unique_id == "pc1"
 
 
