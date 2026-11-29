@@ -435,9 +435,17 @@ def test_live_smart_bonus_policy_before_after_schedule_and_unknown():
     opts = {"enabled": True, "daily": 180, "weekly": 300, "schedule_enabled": True,
             "schedule_start": "16:00", "schedule_end": "22:00"}
     totals = {"daily": 3600, "weekly": 3600}
-    for stamp in (transaction_at(19, 15, 0),):
-        with pytest.raises(ValueError, match="before"):
-            prepare_live_grant(opts, "pc1", stamp, 30, totals, ready=True)
+    stamp = transaction_at(19, 15, 0)
+    early = prepare_live_grant(opts, "pc1", stamp, 30, totals, ready=True)
+    state = effective_snapshot(early, totals, stamp, "pc1", ready=True)
+    assert state.selection.remaining_seconds == 1800
+    assert state.schedule.deadline == transaction_at(19, 15, 30)
+    assert effective_snapshot(early, totals, transaction_at(19, 15, 30),
+                              "pc1", ready=True).selection.remaining_seconds == 0
+    assert effective_snapshot(early, totals, transaction_at(19, 16, 0),
+                              "pc1", ready=True).schedule.deadline == transaction_at(19, 22, 0)
+    assert early["schedule_start"] == "16:00"
+    assert early["schedule_end"] == "22:00"
     stamp = transaction_at(19, 22, 20)
     updated = prepare_live_grant(opts, "pc1", stamp, 30, totals, ready=True)
     state = effective_snapshot(updated, totals, stamp, "pc1", ready=True)
