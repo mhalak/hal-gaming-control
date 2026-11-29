@@ -348,3 +348,19 @@ async def test_date_rollover_before_fresh_check_cannot_revoke_yesterday_grant():
             await entity.async_select_option(action(30, "Parent Bonus (14:00)"))
         assert not committed
         assert parent_bonus_total(entry.options, today) == 60
+
+
+@pytest.mark.parametrize("hour,minute", [(14, 43), (22, 31)])
+def test_closed_schedule_receipt_always_explains_limiting_rule(hour, minute):
+    when = datetime(2026, 11, 29, hour, minute, tzinfo=TZ)
+    options = {"enabled": True, "daily": 240, "weekly": 4200,
+               "weekend_bonus": 240, "schedule_enabled": True,
+               "schedule_start": "16:00", "schedule_end": "22:30",
+               "weekend_schedule_start": "16:00", "weekend_schedule_end": "22:30"}
+    data = {"ready": True, "totals": {"daily": 6111, "weekly": 69220}}
+    result = rows(options, data, when)
+    labels = [label for label, _ in result]
+    assert amount(102, "Daily Budget (Schedule Adjusted)") in labels
+    assert amount(0, "Schedule closed (16:00–22:30)") in labels
+    assert labels[TOTAL_ROW_INDEX:] == [total(102), played(102), remaining(0)]
+    assert all(grant is None for _, grant in result)

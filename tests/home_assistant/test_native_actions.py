@@ -533,8 +533,9 @@ async def test_mqtt_callbacks_run_on_ha_event_loop_and_only_notify_terminate(
     assert await hass.config_entries.async_unload(entry.entry_id)
 
 
+@pytest.mark.parametrize("reason", ["daily", "schedule"])
 async def test_restriction_trigger_relaunch_late_offer_and_guard(
-        hass, enable_custom_integrations, mqtt_mock):
+        hass, enable_custom_integrations, mqtt_mock, reason):
     """Use actual HA registry, coordinator, MQTT decoder and native service."""
     from unittest.mock import Mock
     from homeassistant.helpers.trigger import TriggerConfig
@@ -543,6 +544,14 @@ async def test_restriction_trigger_relaunch_late_offer_and_guard(
     options = {"enabled": True, "daily": 0, "weekly": 300,
                "tracked_apps": [{"name": "Roblox", "process": "RobloxPlayerBeta.exe",
                                  "signature": None}]}
+    if reason == "schedule":
+        from homeassistant.util import dt as dt_util
+        from datetime import timedelta
+        now = dt_util.now()
+        start = (now + timedelta(hours=1)).strftime("%H:%M")
+        end = (now + timedelta(hours=2)).strftime("%H:%M")
+        options.update(daily=180, schedule_enabled=True, schedule_start=start,
+                       schedule_end=end, weekend_schedule_start=start, weekend_schedule_end=end)
     entry, device_id = await setup_device(hass, options=options)
     c = entry.runtime_data
     config = await RestrictionViolatedTrigger.async_validate_config(hass, {})
@@ -555,7 +564,7 @@ async def test_restriction_trigger_relaunch_late_offer_and_guard(
         tick(None)  # No live evidence at attachment.
         action.assert_not_called()
         await make_fresh(hass)
-        assert c.restriction_violation() == ("Roblox", ["daily"])
+        assert c.restriction_violation() == ("Roblox", [reason])
         tick(None)  # Foreground alone is not a valid termination offer.
         action.assert_not_called()
 
@@ -572,8 +581,8 @@ async def test_restriction_trigger_relaunch_late_offer_and_guard(
         tick(None)
         action.assert_called_once()
         assert action.call_args.args[0] == {
-            "device_id": device_id, "active_game": "Roblox", "reasons": ["daily"],
-            "reason": "daily"}
+            "device_id": device_id, "active_game": "Roblox", "reasons": [reason],
+            "reason": reason}
         with patch.object(mqtt, "async_publish", new_callable=AsyncMock) as publish:
             await call(hass, "terminate_game", device_id, require_restriction=True)
             assert publish.await_count == 1
