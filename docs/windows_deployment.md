@@ -99,7 +99,7 @@ mqtt:
   # ca_certs: absolute path to a trusted CA file, if required
 ```
 
-Use a CA trusted by the service; do not turn off certificate verification. For legacy optional `games` rules, generic runtimes such as Java still require an additional exact argument or executable path constraint. Never put actual passwords in Git, diagnostics or screenshots.
+Use a CA trusted by the service; do not turn off certificate verification. Remove the retired `games` key from existing configurations. Windows 0.5.6 ignores it, never selects legacy control, and always uses HA-owned targeted termination. Never put actual passwords in Git, diagnostics or screenshots.
 
 Open an elevated PowerShell inside the staging directory:
 
@@ -121,7 +121,7 @@ Expected: Running, Automatic, LocalSystem. The installer places binaries in Prog
 3. Install the HA integration (manually, or via HACS when validated). Restart HA, go to Settings → Devices & services → Add integration and select HAL Gaming Control and the advertised PC.
 4. Verify current raw foreground telemetry, HA-owned Active game, budget controls and Windows agent version on the device. The retired process-presence `Current game` entity is not required for HA 0.7.x foreground accounting. Preserve existing HA history and the HA-owned foreground ledger; do not purge Recorder as part of this update.
 5. Launch and close a disposable game. On Windows **0.4.0+**, verify that the v3 **foreground** sample and HA accounting reflect only verified focused play; do not infer gameplay from a background legacy process-presence topic.
-6. On new rule-free installs, confirm that `Lock PC` is available and `Terminate game` is not advertised or cannot be pressed. Only test legacy `Terminate game` on PCs intentionally retaining local `games` rules, in an authorized disposable session. Termination may lose progress; lock is not a permanent lockout. Do not send commands just to test connectivity.
+6. Confirm that `Lock PC` is available and the agent advertises `targeted_terminate_protocol: 1`, `games: []`, and no legacy terminate command. Verify HA's targeted action only in an authorized disposable session. Termination may lose progress; lock is not a permanent lockout. Do not send commands just to test connectivity.
 7. Reboot the PC when authorized and verify automatic service startup, fresh telemetry and the reported version. Repeat for other PCs with unique IDs and credentials. See [acceptance checklist](acceptance.md).
 
 ## Edit configuration
