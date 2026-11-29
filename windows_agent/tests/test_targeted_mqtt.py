@@ -110,10 +110,10 @@ def test_foreground_switch_and_reconnect_revoke_offer():
         assert list(b.drain_commands()) == []
 
 
-def test_legacy_allowlist_never_enables_targeted_command():
+def test_legacy_allowlist_cannot_disable_targeted_command():
     b = Bridge(CONFIG | {"games": [{"name": "Roblox", "process": "RobloxPlayerBeta.exe"}]})
-    assert "terminate_game" in b.command_topics.values()
-    assert "terminate_target" not in b.command_topics.values()
+    assert "terminate_game" not in b.command_topics.values()
+    assert "terminate_target" in b.command_topics.values()
 
 
 def test_unified_offer_matches_actual_published_observation_and_is_one_use():
@@ -164,3 +164,60 @@ def test_no_target_offer_after_unknown_or_failed_unified_observation():
                                 last_observation_time=100.25)
         assert not b.publish_unified_telemetry(fresh, policy, 123)
         assert not b.prime_target_receipt(FOCUS, context, sample_time=100.25)
+
+
+def test_upgrade_with_stale_catalog_uses_only_ha_targeted_control():
+    """A retired games key must never select a different command protocol."""
+    for retired in ([{"name": "Minecraft", "process": "Minecraft.exe"}], "invalid old config", None):
+        b = Bridge(CONFIG | {"games": retired})
+        assert b.metadata["games"] == []
+        assert b.metadata["actions"] == ["lock_pc"]
+        assert b.metadata["targeted_terminate_protocol"] == 1
+        assert set(b.command_topics.values()) == {"lock_pc", "terminate_target"}
+        b.client = Mock()
+        b.client.publish.return_value.rc = mqtt.MQTT_ERR_SUCCESS
+        b.client.publish.return_value.is_published.return_value = True
+        b.on_connect(b.client, None, None, SimpleNamespace(is_failure=False), None)
+        b.on_message(b.client, None, SimpleNamespace(
+            topic=b.root + "/command/terminate_game", payload=b"PRESS", retain=False))
+        assert list(b.drain_commands()) == []
+
+
+def test_target_result_reports_only_scoped_outcome():
+    b = bridge()
+    b.client.publish.reset_mock()
+    for success, outcome in [(True, "terminated"), (False, "rejected")]:
+        assert b.publish_target_result("a" * 32, success)
+        call = b.client.publish.call_args
+        assert call.args[0] == b.root + "/state/terminate_result"
+        assert json.loads(call.args[1]) == {
+            "version": 1, "device_id": "pc1",
+            "request_id": "a" * 32, "outcome": outcome,
+        }
+        assert call.kwargs["qos"] == 0
+        assert call.kwargs["retain"] is False
+        assert call.kwargs["properties"].MessageExpiryInterval == 5
+
+
+def test_target_result_rejects_invalid_id_and_unsynchronized_connection():
+    b = bridge()
+    b.client.publish.reset_mock()
+    for invalid in (None, "", "A" * 32, "a" * 31, "path/to/private"):
+        assert not b.publish_target_result(invalid, True)
+    b.synced_generation = None
+    assert not b.publish_target_result("a" * 32, True)
+    b.client.publish.assert_not_called()
+
+
+def test_target_result_transport_failure_and_connection_race_fail_closed():
+    b = bridge()
+    b.client.publish.reset_mock()
+    with patch.object(b, "_same_connection", return_value=False):
+        assert not b.publish_target_result("a" * 32, True)
+    b.client.publish.assert_not_called()
+    for error in (RuntimeError("transport"), ValueError("transport"), OSError("transport")):
+        b.client.publish.side_effect = error
+        assert not b.publish_target_result("a" * 32, True)
+    b.client.publish.side_effect = None
+    b.client.publish.return_value.rc = mqtt.MQTT_ERR_NO_CONN
+    assert not b.publish_target_result("a" * 32, True)

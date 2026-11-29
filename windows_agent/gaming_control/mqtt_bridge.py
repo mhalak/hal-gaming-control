@@ -12,7 +12,6 @@ from uuid import uuid4
 import paho.mqtt.client as mqtt
 from paho.mqtt.packettypes import PacketTypes
 from paho.mqtt.properties import Properties
-from .core import COMMANDS
 from .error_registry import AgentErrors
 from .popup_protocol import PopupOrder, parse_popup
 from .targeted_terminate import TARGET_TTL, parse_target_request
@@ -30,7 +29,6 @@ LOG = logging.getLogger(__name__)
 UPTIME_PERIOD = 60
 COMMAND_MAX_AGE = 10
 STATE_ACK_TIMEOUT = 2
-FOREGROUND_PERIOD = 2
 FOREGROUND_MAX_AGE = 10
 FOREGROUND_CLOCK_SKEW = 2
 CANDIDATE_PERIOD = 2
@@ -159,10 +157,7 @@ class Bridge:
         self.last = {}
         self.last_full = float('-inf')
         self._foreground_epoch = None
-        self._foreground_sequence = 0
         self._foreground_context = None
-        self._foreground_last = None
-        self._foreground_sent = float('-inf')
         self._candidate_key = self._candidate_token = None
         self._candidate_sent = float('-inf')
         self._raw_sequence = 0
@@ -195,20 +190,13 @@ class Bridge:
         self.client.on_connect = self.on_connect
         self.client.on_disconnect = self.on_disconnect
         self.client.on_message = self.on_message
-        # Until HA->Windows termination is migrated, a rule-free PC must not
-        # accept the legacy fixed PRESS command (which targets local rules).
-        self._termination_enabled = bool(config.get('games', []))
-        self._target_enabled = not self._termination_enabled
-        self.advertised_commands = (list(COMMANDS) if self._termination_enabled
-                                    else ['lock_pc'])
+        # Home Assistant owns the game catalog. The required v1 discovery
+        # games field is always empty; no legacy mass-termination command.
         self.metadata = {'protocol_version': 1, 'device_id': self.id,
-                         'name': dev['name'], 'games': sorted({r['name'] for r in config.get('games', [])}),
-                         'actions': list(self.advertised_commands)}
-        self.command_topics = {self.root + '/command/' + key: key
-                               for key in self.advertised_commands}
-        if self._target_enabled:
-            self.command_topics[self.root + '/command/terminate_target'] = 'terminate_target'
-            self.metadata['targeted_terminate_protocol'] = 1
+                         'name': dev['name'], 'games': [],
+                         'actions': ['lock_pc'], 'targeted_terminate_protocol': 1}
+        self.command_topics = {self.root + '/command/lock_pc': 'lock_pc',
+                               self.root + '/command/terminate_target': 'terminate_target'}
         self.updates_enabled = config.get('update', {}).get('enabled') is True
         self.ota, install_requested = _provisioned_ota(
             config, root=self.root, device_id=self.id, ota_root=ota_root,
@@ -244,10 +232,7 @@ class Bridge:
             self.synced_generation = None
             self.refresh_requested = True
             self._foreground_epoch = uuid4().hex
-            self._foreground_sequence = 0
             self._foreground_context = None
-            self._foreground_last = None
-            self._foreground_sent = float('-inf')
             self._candidate_key = self._candidate_token = None
             self._candidate_sent = float('-inf')
             self._raw_sequence = 0
@@ -565,74 +550,6 @@ class Bridge:
             self._foreground_context = (self.generation, time.time(), time.monotonic())
             return self._foreground_context
 
-    def _foreground_pair(self, values):
-        game, active = values.get("active_game"), values.get("gaming_active")
-        if (game, active) == ("idle", "OFF"):
-            return "idle", "OFF"
-        if (active == "ON" and isinstance(game, str)
-                and game not in ("", "idle", "unknown", "unavailable")
-                and " | " not in game and game in self.metadata["games"]):
-            return game, "ON"
-        return "unknown", "UNKNOWN"
-
-    def _prepare_foreground(self, values, context):
-        # Caller holds the bridge lock. A capture is single-use even on failure.
-        if context is None or context is not self._foreground_context:
-            return None
-        self._foreground_context = None
-        generation, observed, captured = context
-        if not self.connected or generation != self.generation or self.synced_generation != generation:
-            return None
-        now, wall = time.monotonic(), time.time()
-        age = now - captured
-        if not (0 <= age < FOREGROUND_MAX_AGE and math.isfinite(observed)
-                and abs((wall - observed) - age) <= FOREGROUND_CLOCK_SKEW):
-            return None
-        expiry = math.floor(FOREGROUND_MAX_AGE - max(age, wall - observed))
-        if expiry < 1:
-            return None
-        pair = self._foreground_pair(values)
-        if pair == self._foreground_last and now - self._foreground_sent < FOREGROUND_PERIOD:
-            return None
-        self._foreground_sequence += 1
-        packet = {"version": 1, "device_id": self.id, "epoch": self._foreground_epoch,
-                  "sequence": self._foreground_sequence, "observed_at": observed,
-                  "active_game": pair[0], "gaming_active": pair[1]}
-        return packet, expiry, now
-
-    def _send_foreground(self, packet, expiry, generation):
-        if not self._same_connection(generation):
-            return False
-        try:
-            properties = Properties(PacketTypes.PUBLISH)
-            properties.MessageExpiryInterval = expiry
-            info = self.client.publish(self.root + "/state/foreground_snapshot",
-                                       json.dumps(packet), qos=0, retain=False,
-                                       properties=properties)
-            return info.rc == mqtt.MQTT_ERR_SUCCESS
-        except (RuntimeError, ValueError, OSError):
-            return False
-
-    def publish_foreground(self, values, context):
-        """Offer live QoS 0 evidence, never retry an old sample or claim delivery."""
-        with self.lock:
-            prepared = self._prepare_foreground(values, context)
-        if prepared is None:
-            return False
-        packet, expiry, now = prepared
-        sent = self._send_foreground(packet, expiry, context[0])
-        with self.lock:
-            if not self.connected or self.generation != context[0]:
-                return False
-            if not sent:
-                # The next polling iteration can offer a new observation immediately.
-                self._foreground_last = None
-                return False
-            self._foreground_last = (packet["active_game"], packet["gaming_active"])
-            self._foreground_sent = now
-        return True
-
-
 
     def publish_raw_foreground(self, state, candidate, context):
         """New HA-owned identity transport; never expose PID or full argv.
@@ -867,10 +784,9 @@ class Bridge:
                 self._telemetry_last = change
                 self._telemetry_sent = now
                 self._telemetry_last_clock = (wall, now)
-                if self._target_enabled:
-                    self._target_telemetry = (
-                        json.loads(payload), context, getattr(focus, 'candidate', None),
-                        getattr(focus, 'last_observation_time', None))
+                self._target_telemetry = (
+                    json.loads(payload), context, getattr(focus, 'candidate', None),
+                    getattr(focus, 'last_observation_time', None))
         return sent
 
     def prime_target_receipt(self, candidate, context, *, sample_time):
@@ -879,8 +795,6 @@ class Bridge:
         A successful fresh v3 observation is a prerequisite at the call site.
         The private process/session identity stays only in service memory.
         """
-        if not self._target_enabled:
-            return False
         with self.lock:
             pending = self._target_telemetry
             self._target_telemetry = None  # A published observation can be primed once.
@@ -916,11 +830,9 @@ class Bridge:
     def publish_target_offer(self, candidate, context, *, sample_time):
         """Offer one short-lived capability for the privately verified foreground.
 
-        Only a rules-free agent issues it. No PID, path, session, command line,
+        No PID, path, session, command line,
         credentials or other local process details cross the MQTT broker.
         """
-        if not self._target_enabled:
-            return False
         with self.lock:
             receipt = self._raw_receipt
             if (not self.connected or self.synced_generation != self.generation

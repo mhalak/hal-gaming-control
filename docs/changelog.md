@@ -8,7 +8,7 @@ This is the **human-readable development changelog**. For full technical release
 
 > **Preview software, not a deployment log.** Version numbers below describe changes recorded in source; they do **not** prove that a tagged GitHub Release, a signed Windows installer or an update on any real PC/HA instance exists. Always check the deployed build and the [current compatibility/deployment instructions](known_limitations.md).
 
-**Current source (Preview 57):** **Home Assistant 0.19.6** and **Windows agent 0.5.5**. These are **independently versioned**; a newer HA version does not imply a Windows update and vice versa. For the latest declared versions, see the always-updated [`release.json`](../release.json) rather than assuming this dated snapshot is still current.
+**Current source (Preview 58):** **Home Assistant 0.19.6** and **Windows agent 0.5.6**. These are **independently versioned**; a newer HA version does not imply a Windows update and vice versa. For the latest declared versions, see the always-updated [`release.json`](../release.json) rather than assuming this dated snapshot is still current.
 
 **🚨 BREAKING CHANGE** means an upgrade can require manual action or break compatibility with prior configs, entity IDs or MQTT payloads. Follow the linked migration instructions before updating; do not assume a normal in-place upgrade is safe.
 
@@ -262,6 +262,10 @@ This is the **human-readable development changelog**. For full technical release
 - Initial HA integration and Windows agent protocol used during early development.
 
 ## Windows agent
+
+### 0.5.6 — HA-authoritative termination clean cut (#280)
+- Ignore and retire the obsolete local Windows `games` configuration, remove local process scanning and fixed mass termination, always advertise targeted termination. The retained v1 discovery schema still includes an empty `games` array; unified v3 and the verified targeted command envelope are unchanged.
+- Remove the unused named-game v1 publisher. Preserve foreground identity, device scope, one-use tokens and process/session verification. Existing configuration files are not rewritten by the running service; remove the obsolete key during supervised rollout.
 
 ### 0.5.5 — Read-only Windows diagnostics (#291)
 - Report clock discontinuity, invalid metadata/snapshot and failed telemetry publication on a separate device-scoped diagnostic request/response channel. No new control commands or v3 fallback.

@@ -6,9 +6,7 @@ import re
 import subprocess
 import time
 from pathlib import Path
-import psutil
 import yaml
-from .core import game_state, match_game, validate_rules
 from .identity import resolve_identity
 from .focus_session import FocusProbe, selected_session
 from .popup_session import PopupSession
@@ -22,76 +20,6 @@ from .update_control import (submit_request, report_health, installed_version, r
 LOG = logging.getLogger(__name__)
 
 
-def scan(rules):
-    if not rules:
-        return []
-    result = []
-    # Create fresh Process objects to avoid psutil's process_iter PID cache.
-    for pid in psutil.pids():
-        try:
-            proc = psutil.Process(pid)
-            with proc.oneshot():
-                name = proc.name()
-                candidates = [r for r in rules if r['process'].casefold() == name.casefold()]
-                if not candidates:
-                    continue
-                info = {'name': name}
-                if any('path_contains' in r for r in candidates):
-                    info['exe'] = proc.exe()
-                if any('command_line_arg' in r for r in candidates):
-                    info['cmdline'] = proc.cmdline()
-                game = match_game(info, candidates)
-                if game:
-                    result.append((proc, game, proc.create_time()))
-        except (psutil.NoSuchProcess, psutil.AccessDenied):
-            continue
-    return result
-
-
-def log_game_changes(games, previous):
-    """Log process identities only on start/stop (including PID reuse)."""
-    current = {(proc.pid, created, game): proc for proc, game, created in games}
-    if previous is None:
-        LOG.info('Initial live game scan: %s', game_state(game for _, _, game in current))
-        previous = {}
-    for (pid, created, game), proc in current.items():
-        if (pid, created, game) in previous:
-            continue
-        try:
-            exe = proc.exe()
-        except (psutil.Error, OSError):
-            exe = '<unavailable>'
-        LOG.info('Game detected: %s pid=%s created_epoch=%s session=%s exe=%s',
-                 game, pid, created, process_session_id(pid), exe)
-    for pid, created, game in previous.keys() - current.keys():
-        LOG.info('Game no longer detected: %s pid=%s created_epoch=%s', game, pid, created)
-    return current
-
-
-def stop_games(rules):
-    # Scan at command execution, then recheck identity before killing.
-    for previous, game, created in scan(rules):
-        try:
-            proc = psutil.Process(previous.pid)
-            if proc.create_time() != created or not previous.is_running():
-                continue
-            candidates = [r for r in rules if r['name'] == game and
-                          r['process'].casefold() == proc.name().casefold()]
-            if not candidates:
-                continue
-            info = {'name': proc.name()}
-            if any('path_contains' in r for r in candidates):
-                info['exe'] = proc.exe()
-            if any('command_line_arg' in r for r in candidates):
-                info['cmdline'] = proc.cmdline()
-            if match_game(info, candidates) == game and proc.is_running():
-                proc.terminate()
-                LOG.info('Termination requested: %s PID %s', game, proc.pid)
-        except psutil.NoSuchProcess:
-            pass
-        except (psutil.AccessDenied, OSError):
-            LOG.exception('Termination failed: %s PID %s', game, previous.pid)
-
 
 def execute_targeted(offer, focus):
     """Re-read the user's foreground helper after authorization, then kill one PID.
@@ -100,7 +28,7 @@ def execute_targeted(offer, focus):
     cannot provide a newer sample, deny rather than guessing.
     """
     try:
-        focus.read([])  # forced fresh sampling; safe even without legacy rules
+        focus.read([])  # forced fresh sample of raw foreground identity
         return terminate_verified(
             offer['candidate'], getattr(focus, 'candidate', None),
             # A sample must be generated AFTER the command was received,
@@ -114,16 +42,11 @@ def execute_targeted(offer, focus):
         return False
 
 
-def execute(command, rules):
-    if command == 'terminate_game':
-        if not rules:
-            raise ValueError('Terminate game unavailable without local rules')
-        stop_games(rules)
-    elif command == 'lock_pc':
+def execute(command):
+    if command == 'lock_pc':
         lock_active_session()
     else:
         raise ValueError('Unknown command')
-
 
 def confirm_health(bridge, data):
     """Write the health marker only after the broker acknowledged a QoS 1 publish.
@@ -144,7 +67,7 @@ def confirm_health(bridge, data):
     return True
 
 
-def dispatch_command(command, config_path, bridge, focus, rules):
+def dispatch_command(command, config_path, bridge, focus):
     """Keep command handling separate from the telemetry polling state machine."""
     if isinstance(command, tuple) and command[0] == 'update':
         submit_request(Path(config_path).parent, command[1], installed_version())
@@ -152,7 +75,7 @@ def dispatch_command(command, config_path, bridge, focus, rules):
         success = execute_targeted(command[1], focus)
         bridge.publish_target_result(command[2], success)
     else:
-        execute(command, rules)
+        execute(command)
 
 
 def pinned_ota_key(config_path, config):
@@ -228,11 +151,11 @@ def _build_mqtt_bridge(config_path, config):
                   ota_public_key=pinned)
 
 
-def _publish_live_monitoring(bridge, focus, policy, uptime, context, rules):
+def _publish_live_monitoring(bridge, focus, policy, uptime, context):
     """One v3 observation; keep security offers off the monitoring stream."""
     sent = bridge.publish_unified_telemetry(focus, policy, uptime)
     candidate = getattr(focus, "candidate", None)
-    if (not rules and sent
+    if (sent
             and getattr(focus, "foreground_state", None) == "foreground"):
         sample_time = getattr(focus, "last_sample_time", None)
         if bridge.prime_target_receipt(
@@ -248,14 +171,15 @@ def run(config_path, stop_event):
     interval = float(config.get('gaming', {}).get('check_interval_seconds', 1))
     if not 0.25 <= interval <= 5:
         raise ValueError('Interval must be between 0.25 and 5 seconds')
-    rules = validate_rules(config.get('games', []))
+    # Retired configuration cannot select a different control protocol.
+    # Do not rewrite protected configuration files during service startup.
+    config.pop('games', None)
     config = resolve_identity(config, config_path)
     bridge = _build_mqtt_bridge(config_path, config)
     last_health = float('-inf')
     last_power_poll = float('-inf')
     display_policy = {"ac_timeout_seconds": None, "dc_timeout_seconds": None,
                       "power_source": "unknown"}
-    previous_games = None
     focus = FocusProbe()
     popup = PopupSession()
     LOG.info('Agent starting: version=%s system_uptime=%s', installed_version(), system_uptime())
@@ -269,19 +193,16 @@ def run(config_path, stop_event):
                     if isinstance(command, tuple) and command[0] == 'popup':
                         popup.handle(command[1], bridge.id)
                     else:
-                        dispatch_command(command, config_path, bridge, focus, rules)
+                        dispatch_command(command, config_path, bridge, focus)
                 except Exception:
                     LOG.exception('Command failed: %s', command)
             if stop_event.is_set():
                 break
             # The popup helper is strictly presentation-only and independent
-            # from the Windows foreground probe and game-rule processing.
+            # from the Windows foreground probe.
             popup.pump(bridge)
-            games = scan(rules)
-            previous_games = log_game_changes(games, previous_games)
             foreground_context = bridge.capture_foreground_context()
-            active = focus.read(rules)
-            values = game_state(name for _, name, _ in games) | active
+            values = focus.read([])
             uptime = system_uptime()
             synchronized = bridge.publish(values, uptime)
             if synchronized:
@@ -291,8 +212,7 @@ def run(config_path, stop_event):
                     display_policy = read_display_policy()
                     last_power_poll = time.perf_counter()
                 _publish_live_monitoring(
-                    bridge, focus, display_policy, uptime, foreground_context,
-                    rules)
+                    bridge, focus, display_policy, uptime, foreground_context)
             if bridge.updates_enabled and synchronized and bridge.client.is_connected():
                 if time.monotonic() - last_health >= 10:
                     if confirm_health(bridge, Path(config_path).parent):

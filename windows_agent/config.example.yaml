@@ -15,9 +15,8 @@ mqtt:
   # ca_certs: C:\\path\\to\\trusted-ca.pem
 
 # App detection and display names are configured in Home Assistant.
-# Without legacy 'games', Lock PC still works, but Terminate game is
-# deliberately unavailable until a safe HA-authoritative protocol ships.
-# Existing upgraded PCs may keep their legacy 'games' rules for manual kill.
+# Windows 0.5.6: legacy 'games' is retired and ignored on upgrade.
+# Targeted termination is always advertised; remove the obsolete key from YAML.
 # Remote updater remains disabled by default.
 
 # Breaking clean cut #176: unified v3 telemetry is mandatory, not a toggle.
