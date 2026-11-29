@@ -12,7 +12,7 @@ from .public_holidays import CACHE, COUNTRY, ENABLED, validate_cache
 PROFILE_DEFAULTS = {
     key: DEFAULTS[key] for key in (
         "enabled", "daily", "weekly", "weekend_bonus", "schedule_enabled",
-        "schedule_start", "schedule_end", "per_game", "actions")
+        "schedule_start", "schedule_end", "per_game")
 } | {"tracked_apps": [], "update_catalog_url": "",
      "ota_release_base_url": "", "ota_signer_public_key": ""}
 INHERITED_FIELDS = ("weekend_schedule_start", "weekend_schedule_end")
@@ -75,8 +75,6 @@ def _validate_app_policy(profile):
             or any(not isinstance(key, str) or type(value) is not int or value < -1
                    for key, value in per_game.items())):
         raise ValueError("Invalid per-game policy")
-    if not isinstance(profile["actions"], list):
-        raise ValueError("Invalid legacy actions configuration")
 
 
 def _copy_holiday_policy(source):
@@ -109,7 +107,7 @@ def copy_profile(source, target):
     validate_update_settings(*trust, False)
 
     result = deepcopy(dict(target))
-    for field in (*PROFILE_DEFAULTS, *INHERITED_FIELDS, "weekend_daily", "weekend_total",
+    for field in (*PROFILE_DEFAULTS, *INHERITED_FIELDS, "weekend_daily", "weekend_total", "actions",
                   ENABLED, COUNTRY, CACHE):
         result.pop(field, None)
     result.update(profile)

@@ -23,7 +23,7 @@ def parse_discovery(topic, payload):
     if not isinstance(actions, list) or not all(isinstance(a, str) for a in actions):
         raise ValueError("Invalid actions")
     return {"device_id": match[1], "name": name, "protocol_version": 1,
-            "games": sorted(set(games)), "actions": [a for a in ACTION_REGISTRY if a in actions]}
+            "games": [], "actions": [a for a in ACTION_REGISTRY if a in actions]}
 
 def games_from_state(state):
     if state in (None, "", "idle", "unknown", "unavailable"):
