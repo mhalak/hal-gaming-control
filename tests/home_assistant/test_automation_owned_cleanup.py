@@ -43,7 +43,7 @@ async def test_options_menu_has_no_legacy_action_editors(hass, enable_custom_int
     assert saved["data"]["daily"] == 60
 
 
-async def test_cleanup_retires_only_owned_action_selectors(hass):
+async def test_cleanup_retires_only_owned_legacy_controls(hass):
     entry = MockConfigEntry(domain=DOMAIN, data=DATA, unique_id="pc1")
     entry.add_to_hass(hass)
     other = MockConfigEntry(domain=DOMAIN, data=DATA | {"device_id": "pc2"}, unique_id="pc2")
@@ -53,8 +53,10 @@ async def test_cleanup_retires_only_owned_action_selectors(hass):
         return registry.async_get_or_create(domain, platform, key, config_entry=owner).entity_id
     remove = [create("select", DOMAIN, "pc1_" + key, entry)
               for key in ("add_action", "remove_action")]
+    remove.append(create("button", DOMAIN, "pc1_terminate_game", entry))
     keep = [create("button", DOMAIN, "pc1_lock_pc", entry),
-            create("button", DOMAIN, "pc1_terminate_game", entry),
+            create("button", DOMAIN, "pc1_terminate_tracked_game", entry),
+            create("button", DOMAIN, "pc2_terminate_game", other),
             create("sensor", DOMAIN, "pc1_active_game", entry),
             create("select", DOMAIN, "pc2_add_action", other),
             create("select", DOMAIN, "pc1_custom_selector", entry)]

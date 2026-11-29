@@ -579,6 +579,7 @@ async def test_direct_terminate_command_is_retired():
 async def test_retired_button_and_policy_cleanup_is_device_scoped(
         hass, enable_custom_integrations, mqtt_mock):
     from homeassistant.const import Platform
+    from homeassistant.config_entries import ConfigEntryDisabler
 
     apps = [{"process": "RobloxPlayerBeta.exe", "signature": None, "name": "Roblox"}]
     entry = MockConfigEntry(domain=DOMAIN, title=DATA["name"], unique_id="pc1",
@@ -586,8 +587,11 @@ async def test_retired_button_and_policy_cleanup_is_device_scoped(
                                                 "tracked_apps": apps,
                                                 "actions": ["terminate_game"]})
     entry.add_to_hass(hass)
+    # HA starts all enabled entries when the integration is first loaded.
+    # Keep the other entry disabled to exercise a single-entry migration.
     other = MockConfigEntry(domain=DOMAIN, title="Other PC", unique_id="pc2",
-                            data=DATA | {"device_id": "pc2"})
+                            data=DATA | {"device_id": "pc2"},
+                            disabled_by=ConfigEntryDisabler.USER)
     other.add_to_hass(hass)
     registry = er.async_get(hass)
     retired = registry.async_get_or_create(Platform.BUTTON, DOMAIN, "pc1_terminate_game",
