@@ -164,3 +164,20 @@ def test_no_target_offer_after_unknown_or_failed_unified_observation():
                                 last_observation_time=100.25)
         assert not b.publish_unified_telemetry(fresh, policy, 123)
         assert not b.prime_target_receipt(FOCUS, context, sample_time=100.25)
+
+
+def test_upgrade_with_stale_catalog_uses_only_ha_targeted_control():
+    """A retired games key must never select a different command protocol."""
+    for retired in ([{"name": "Minecraft", "process": "Minecraft.exe"}], "invalid old config", None):
+        b = Bridge(CONFIG | {"games": retired})
+        assert b.metadata["games"] == []
+        assert b.metadata["actions"] == ["lock_pc"]
+        assert b.metadata["targeted_terminate_protocol"] == 1
+        assert set(b.command_topics.values()) == {"lock_pc", "terminate_target"}
+        b.client = Mock()
+        b.client.publish.return_value.rc = mqtt.MQTT_ERR_SUCCESS
+        b.client.publish.return_value.is_published.return_value = True
+        b.on_connect(b.client, None, None, SimpleNamespace(is_failure=False), None)
+        b.on_message(b.client, None, SimpleNamespace(
+            topic=b.root + "/command/terminate_game", payload=b"PRESS", retain=False))
+        assert list(b.drain_commands()) == []

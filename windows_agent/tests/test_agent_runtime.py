@@ -360,3 +360,15 @@ def test_v3_clean_cut_never_publishes_before_availability_sync(runtime):
     bridge.publish.return_value = False
     A.run(path, Stop())
     bridge.publish_unified_telemetry.assert_not_called()
+
+
+def test_retired_local_catalog_cannot_suppress_live_target_offer(runtime):
+    path, bridge, focus = runtime
+    # Upgrade scenario: a valid but stale legacy catalog is still on disk.
+    focus.foreground_state = "foreground"
+    focus.candidate = ("RobloxPlayerBeta.exe", 410, 1000.5, 3, None)
+    A.run(path, Stop())
+    focus.read.assert_called_once_with([])
+    bridge.prime_target_receipt.assert_called_once()
+    bridge.publish_target_offer.assert_called_once()
+    assert "games" not in A.Bridge.call_args.args[0]
