@@ -2,7 +2,6 @@
 
 IDLE = 'idle'
 SEPARATOR = ' | '
-COMMANDS = ('terminate_game', 'lock_pc')
 
 
 def validate_rules(rules):

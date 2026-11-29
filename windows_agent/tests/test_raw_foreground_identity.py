@@ -49,8 +49,8 @@ def test_raw_foreground_process_is_not_chosen_by_windows_rules(bridge):
     assert sent.kwargs["qos"] == 0 and sent.kwargs["retain"] is False
     assert 1 <= sent.kwargs["properties"].MessageExpiryInterval <= 10
     assert not any(x in sent.args[1] for x in ("pid", "created", "session", "path", "args"))
-    # Raw publication must not consume the old v1 snapshot context.
-    assert b.publish_foreground({"active_game": "idle", "gaming_active": "OFF"}, context)
+    # A superseding capture invalidates the old context.
+    b.capture_foreground_context()
     assert not b.publish_raw_foreground("foreground", ("chrome.exe", 42, 123, 2, None), context)
 
 

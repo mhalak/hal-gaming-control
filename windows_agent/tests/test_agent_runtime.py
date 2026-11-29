@@ -3,7 +3,6 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-import psutil
 import pytest
 import yaml
 
@@ -12,87 +11,6 @@ from gaming_control import agent as A
 RULES = [{"name": "Game", "process": "game.exe",
           "path_contains": "/games/", "command_line_arg": "--play"}]
 
-
-def process(pid, name="game.exe", exe="/games/game.exe", args=None):
-    p = Mock(pid=pid)
-    p.oneshot.return_value = __import__("contextlib").nullcontext()
-    p.name.return_value = name
-    p.exe.return_value = exe
-    p.cmdline.return_value = ["--play"] if args is None else args
-    p.create_time.return_value = 10
-    p.is_running.return_value = True
-    return p
-
-
-def test_scan_filters_identity_and_transient_process_errors():
-    valid = process(1, name="GAME.EXE")
-    wrong_name = process(2, name="other.exe")
-    wrong_path = process(3, exe="/other/game.exe")
-    wrong_args = process(4, args=["--editor"])
-    denied = process(5)
-    denied.name.side_effect = psutil.AccessDenied(5)
-
-    def lookup(pid):
-        if pid == 6:
-            raise psutil.NoSuchProcess(pid)
-        return {1: valid, 2: wrong_name, 3: wrong_path, 4: wrong_args, 5: denied}[pid]
-
-    with patch.object(A.psutil, "pids", return_value=list(range(1, 7))), \
-            patch.object(A.psutil, "Process", side_effect=lookup):
-        assert A.scan(RULES) == [(valid, "Game", 10)]
-    wrong_name.exe.assert_not_called()
-    wrong_name.cmdline.assert_not_called()
-    wrong_path.create_time.assert_not_called()
-    wrong_args.create_time.assert_not_called()
-
-
-@pytest.mark.parametrize("change", ["dead_original", "wrong_path", "wrong_args",
-                                    "dead_current", "disappeared", "denied", "oserror"])
-def test_termination_rechecks_all_constraints(change):
-    old, new = process(1), process(1)
-    if change == "dead_original":
-        old.is_running.return_value = False
-    elif change == "wrong_path":
-        new.exe.return_value = "/other/game.exe"
-    elif change == "wrong_args":
-        new.cmdline.return_value = ["--editor"]
-    elif change == "dead_current":
-        new.is_running.return_value = False
-    elif change == "disappeared":
-        new.name.side_effect = psutil.NoSuchProcess(1)
-    elif change == "denied":
-        new.exe.side_effect = psutil.AccessDenied(1)
-    else:
-        new.cmdline.side_effect = OSError("synthetic")
-    with patch.object(A, "scan", return_value=[(old, "Game", 10)]), \
-            patch.object(A.psutil, "Process", return_value=new):
-        A.stop_games(RULES)
-    new.terminate.assert_not_called()
-
-
-def test_termination_allows_verified_constrained_game_only():
-    old, new = process(1), process(1)
-    with patch.object(A, "scan", return_value=[(old, "Game", 10)]), \
-            patch.object(A.psutil, "Process", return_value=new):
-        A.stop_games(RULES)
-    new.terminate.assert_called_once_with()
-
-
-def test_unknown_command_has_no_os_effect():
-    with patch.object(A, "stop_games") as stop, patch.object(A, "lock_active_session") as lock:
-        with pytest.raises(ValueError, match="Unknown command"):
-            A.execute("unexpected", RULES)
-    stop.assert_not_called()
-    lock.assert_not_called()
-
-
-def test_logging_inaccessible_executable(caplog):
-    import logging
-    p = process(1)
-    p.exe.side_effect = psutil.AccessDenied(1)
-    with caplog.at_level(logging.INFO), patch.object(A, "process_session_id", return_value=2):
-        assert A.log_game_changes([(p, "Game", 10)], {}) == {(1, 10, "Game"): p}
-    assert "exe=<unavailable>" in caplog.text
 
 
 class Stop:
@@ -122,7 +40,7 @@ def runtime(tmp_path):
     focus.read.return_value = {"gaming_active": "OFF", "active_game": "idle"}
     with patch.multiple(A, Bridge=Mock(return_value=bridge), FocusProbe=Mock(return_value=focus),
                         PopupSession=Mock(),
-                        scan=Mock(return_value=[]), system_uptime=Mock(return_value=123),
+                        system_uptime=Mock(return_value=123),
                         installed_version=Mock(return_value="1.2.3"),
                         execute=Mock(), submit_request=Mock(), confirm_health=Mock(return_value=True),
                         read_status=Mock(return_value=None)):
@@ -143,25 +61,12 @@ def test_no_catalog_starts_and_keeps_unified_foreground_telemetry(runtime):
     path, bridge, focus = runtime
     path.write_text(yaml.safe_dump({"mqtt": {"host": "broker"}}), encoding="utf-8")
     A.run(path, Stop())
-    A.scan.assert_called_once_with([])
     focus.read.assert_called_once_with([])
     bridge.publish_unified_telemetry.assert_called_once()
     bridge.publish_raw_foreground.assert_not_called()
     bridge.publish_display_context.assert_not_called()
     A.execute.assert_not_called()
 
-
-def test_no_catalog_rejects_manual_terminate_without_scanning():
-    with patch.object(A, "stop_games") as stop:
-        with pytest.raises(ValueError, match="unavailable"):
-            A.execute("terminate_game", [])
-    stop.assert_not_called()
-
-
-def test_empty_rules_do_not_scan_process_list():
-    with patch.object(A.psutil, "pids") as pids:
-        assert A.scan([]) == []
-    pids.assert_not_called()
 
 
 def test_run_dispatches_commands_and_publishes_telemetry(runtime):
@@ -173,12 +78,12 @@ def test_run_dispatches_commands_and_publishes_telemetry(runtime):
     stop = Stop()
     A.run(path, stop)
     assert A.execute.call_count == 2
-    A.execute.assert_any_call("lock_pc", RULES)
-    A.execute.assert_any_call("terminate_game", RULES)
+    A.execute.assert_any_call("lock_pc")
+    A.execute.assert_any_call("terminate_game")
     A.submit_request.assert_called_once_with(path.parent, request, "1.2.3")
-    focus.read.assert_called_once_with(RULES)
+    focus.read.assert_called_once_with([])
     bridge.publish.assert_called_once_with(
-        {"in_game": "OFF", "current_game": "idle", "gaming_active": "OFF", "active_game": "idle"}, 123)
+        {"gaming_active": "OFF", "active_game": "idle"}, 123)
     A.confirm_health.assert_called_once_with(bridge, path.parent)
     bridge.client.publish.assert_called_once_with(
         bridge.root + "/update/status", '{"state":"ready"}', qos=1, retain=True)
@@ -225,14 +130,13 @@ def test_run_stops_during_command_drain(runtime):
     path, bridge, focus = runtime
     stop = Stop()
 
-    def command(_command, _rules):
+    def command(_command):
         stop.iterations = 0
 
     A.execute.side_effect = command
     bridge.drain_commands.return_value = ["lock_pc", "terminate_game"]
     A.run(path, stop)
-    A.execute.assert_called_once_with("lock_pc", RULES)
-    A.scan.assert_not_called()
+    A.execute.assert_called_once_with("lock_pc")
     focus.read.assert_not_called()
     bridge.publish.assert_not_called()
     focus.close.assert_called_once()

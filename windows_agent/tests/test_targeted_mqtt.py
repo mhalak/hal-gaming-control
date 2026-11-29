@@ -110,10 +110,10 @@ def test_foreground_switch_and_reconnect_revoke_offer():
         assert list(b.drain_commands()) == []
 
 
-def test_legacy_allowlist_never_enables_targeted_command():
+def test_legacy_allowlist_cannot_disable_targeted_command():
     b = Bridge(CONFIG | {"games": [{"name": "Roblox", "process": "RobloxPlayerBeta.exe"}]})
-    assert "terminate_game" in b.command_topics.values()
-    assert "terminate_target" not in b.command_topics.values()
+    assert "terminate_game" not in b.command_topics.values()
+    assert "terminate_target" in b.command_topics.values()
 
 
 def test_unified_offer_matches_actual_published_observation_and_is_one_use():

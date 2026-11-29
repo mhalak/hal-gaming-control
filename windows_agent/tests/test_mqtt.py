@@ -41,7 +41,9 @@ def test_no_actions_after_reconnect():
     b.on_connect(b.client, None, None, SimpleNamespace(is_failure=False), None)
     assert list(b.drain_commands()) == []
     send(b, command='terminate_game')
-    assert list(b.drain_commands()) == ['terminate_game']
+    assert list(b.drain_commands()) == []
+    send(b)
+    assert list(b.drain_commands()) == ['lock_pc']
 
 
 def test_stale_actions_discarded():
@@ -94,7 +96,9 @@ def test_versioned_custom_discovery():
     assert len(calls) == 1 and calls[0].kwargs['retain']
     data = json.loads(calls[0].args[1])
     assert data['protocol_version'] == 1 and data['device_id'] == 'pc1'
-    assert data['actions'] == ['terminate_game', 'lock_pc']
+    assert data['actions'] == ['lock_pc']
+    assert data['games'] == []
+    assert data['targeted_terminate_protocol'] == 1
 
 
 def test_startup_requires_offline_then_exact_tombstones_then_online():
@@ -406,16 +410,15 @@ def test_clean_cut_tombstones_never_publish_after_disconnect():
     b.client.publish.assert_not_called()
 
 
-def test_local_rules_cannot_prime_target_offer_without_v3_control_entitlement():
-    import time
-    b = connected_bridge()  # legacy local rules deliberately disable targeting
+def test_retired_local_rules_do_not_disable_real_v3_offer():
+    b = connected_bridge()
     assert b.publish({}, 10)
-    context = b.capture_foreground_context()
     candidate = ("RobloxPlayerBeta.exe", 321, 456.0, 2, None)
-    assert not b.prime_target_receipt(
-        candidate, context, sample_time=time.monotonic())
-    assert b._raw_receipt is None
-
+    context = observe_v3(b, candidate, 100.25, mono=101)
+    with pinned_clock(101):
+        assert b.prime_target_receipt(candidate, context, sample_time=100.25)
+        assert b.publish_target_offer(candidate, context, sample_time=100.25)
+    assert b._raw_receipt["candidate"] == candidate
 
 def test_clean_cut_connection_drops_at_last_retained_tombstone_ack():
     b = connected_bridge()
