@@ -262,7 +262,7 @@
     },
     "sync_bonus": {
       "name": "Sync bonus with other devices",
-      "description": "Give this PC only the difference to the highest active discretionary bonus today. Does not change other PCs or synchronize remaining gaming time.",
+      "description": "Give this PC only the difference to the highest verified remaining gaming time on another eligible PC. Other PCs and recurring settings stay unchanged.",
       "fields": {
         "device_id": {
           "name": "Gaming PC",
