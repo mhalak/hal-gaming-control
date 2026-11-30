@@ -1,7 +1,5 @@
-"""Read-only, device-local entitlement comparison for planned bonus sync.
-
-No live service, button, journal mutation or automatic policy change.
-"""
+"""Read-only grant audit and effective remaining-time comparison."""
+from math import floor, isfinite
 from .parent_bonus import _journal as parent_journal, grant_seconds
 from .screen_idle_bonus import _journal as screen_journal, MAX_DAILY_MINUTES
 
@@ -29,19 +27,20 @@ def bonus_entitlement_seconds(options, device_id, now):
     return seconds
 
 
-def sync_difference(target, entitlements):
-    """Exact positive top-up; zero for ties, target max, or no peers.
+def sync_difference(target, remaining):
+    """Top up to the largest verified effective remaining allowance.
 
-    Values are validated integer seconds, not rounded receipt minutes.
+    Grant whole seconds without overshooting; a sub-second gap is a no-op.
     Refuse an oversized grant rather than partially applying it.
     """
-    if not isinstance(entitlements, dict) or target not in entitlements:
-        raise ValueError("Missing target bonus entitlement")
-    for device, seconds in entitlements.items():
+    if not isinstance(remaining, dict) or target not in remaining:
+        raise ValueError("Missing target remaining budget")
+    for device, seconds in remaining.items():
         if (not isinstance(device, str) or not device
-                or type(seconds) is not int or seconds < 0):
-            raise ValueError("Invalid bonus entitlement")
-    difference = max(entitlements.values()) - entitlements[target]
+                or type(seconds) not in (int, float)
+                or not isfinite(seconds) or seconds < 0):
+            raise ValueError("Invalid remaining budget")
+    difference = floor(max(remaining.values()) - remaining[target])
     if difference > MAX_SYNC_SECONDS:
         raise ValueError("Bonus sync difference exceeds maximum grant")
     return difference
