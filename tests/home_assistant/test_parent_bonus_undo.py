@@ -274,9 +274,12 @@ def test_sync_bonus_exact_seconds_and_only_positive_difference():
     assert sync_difference("pc1", {"pc1": 2250, "pc2": 1800}) == 0
     assert sync_difference("pc1", {"pc1": 0}) == 0
     assert sync_difference("pc1", {"pc1": 10, "pc2": 100, "pc3": 80}) == 90
+    assert sync_difference("pc1", {"pc1": 120, "pc2": 900}) == 780
+    assert sync_difference("pc1", {"pc1": 120.2, "pc2": 900.8}) == 780
+    assert sync_difference("pc1", {"pc1": 120.2, "pc2": 120.9}) == 0
     for invalid in ({"pc2": 10}, {"pc1": 0, "pc2": None},
                     {"pc1": 0, "pc2": True}, {"pc1": 0, "pc2": -1},
-                    {"pc1": 0, "pc2": 0.5}, {"pc1": 0, "pc2": 36001}):
+                    {"pc1": 0, "pc2": float("nan")}, {"pc1": 0, "pc2": 36001}):
         with pytest.raises(ValueError):
             sync_difference("pc1", invalid)
 
