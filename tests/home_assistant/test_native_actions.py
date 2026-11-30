@@ -772,15 +772,15 @@ async def test_unlimited_native_override_persists_and_suspension_closes_interval
 async def test_native_sync_bonus_is_exact_idempotent_and_device_local(
         hass, enable_custom_integrations, mqtt_mock):
     from homeassistant.util import dt as dt_util
-    from custom_components.hal_gaming_control.bonus_sync import bonus_entitlement_seconds
-    from custom_components.hal_gaming_control.parent_bonus import add_parent_grant
+    from custom_components.hal_gaming_control.smart_policy import effective_snapshot
     from custom_components.hal_gaming_control.smart_bonus_transaction import prepare_sync_grant
 
     stamp = dt_util.now()
-    policy = {"enabled": True, "daily": 120, "weekly": 300}
-    target_opts = add_parent_grant(policy, "pc1", stamp, 30)
-    peer_opts = prepare_sync_grant(policy, "pc2", stamp, 2250,
-                                    {"daily": 7200, "weekly": 18000})
+    # Peer has no bonus; the target has a bonus but still has less time left.
+    policy = {"enabled": True, "daily": 15, "weekly": 300}
+    target_opts = prepare_sync_grant(policy | {"daily": 2}, "pc1", stamp, 30,
+                                     {"daily": 120, "weekly": 18000})
+    peer_opts = policy
     target, target_id = await setup_device(hass, "pc1", options=target_opts)
     peer, peer_id = await setup_device(hass, "pc2", options=peer_opts)
     assert target_id != peer_id
@@ -792,12 +792,18 @@ async def test_native_sync_bonus_is_exact_idempotent_and_device_local(
             await call(hass, "sync_bonus", target_id)
         assert target.options == target_opts
         await make_fresh(hass, "pc1")
+        # No verified peer balance while offline: safe no-op.
+        await call(hass, "sync_bonus", target_id)
+        assert target.options == target_opts
+        await make_fresh(hass, "pc2")
         await call(hass, "sync_bonus", target_id)
         await hass.async_block_till_done()
         events = target.options["parent_bonus_journal"]["events"]
-        assert len(events) == 2 and events[-1]["amount_seconds"] == 450
+        assert len(events) == 2 and events[-1]["amount_seconds"] == 750
         assert events[-1]["source"] == "sync"
-        assert bonus_entitlement_seconds(target.options, "pc1", dt_util.now()) == 2250
+        snapshot = effective_snapshot(target.options, {"daily": 0, "weekly": 0},
+                                      dt_util.now(), "pc1", ready=True)
+        assert snapshot.selection.remaining_seconds == 900
         assert peer.options == peer_opts
         saved = dict(target.options)
         await call(hass, "sync_bonus", target_id)
@@ -820,7 +826,9 @@ async def test_native_sync_rejects_suspension_and_serializes_concurrent_topups(
     peer, _ = await setup_device(hass, "pc2", options=add_parent_grant(policy, "pc2", stamp, 30))
     other, _ = await setup_device(hass, "pc3", options=add_parent_grant(policy, "pc3", stamp, 10))
     await make_fresh(hass, "pc1")
-    await call(hass, "set_suspended", device_id, enabled=True)
+    await make_fresh(hass, "pc2")
+    await make_fresh(hass, "pc3")
+    await call(hass, "set_suspended", device_id, enabled=True
     await hass.async_block_till_done()
     with pytest.raises(HomeAssistantError, match="suspended"):
         await call(hass, "sync_bonus", device_id)
