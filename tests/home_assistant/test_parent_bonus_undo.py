@@ -414,3 +414,63 @@ def test_sync_bonus_uses_verified_unlimited_credit_without_copying_it():
                for row in receipt.lines)
     assert any("Sync Bonus" in row.title and row.seconds == 450
                for row in receipt.lines)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("target_policy,target_used,peer_policy,peer_used", [
+    ({"daily": 15}, 780, {"daily": 15}, 0),
+    ({"daily": 120, "weekly": 15}, 780, {"daily": 15}, 0),
+    ({"daily": 120, "schedule_enabled": True, "schedule_start": "12:00",
+      "schedule_end": "14:32"}, 0, {"daily": 15}, 0),
+    ({"daily": 0}, 0, {"daily": 15}, 0),
+])
+async def test_remaining_sync_uses_actual_limiting_budget(
+        target_policy, target_used, peer_policy, peer_used):
+    from homeassistant.config_entries import ConfigEntryState
+    from custom_components.hal_gaming_control.bonus_sync_control import async_sync_bonus
+    from custom_components.hal_gaming_control.smart_policy import effective_snapshot
+
+    now = at()
+    base = {"enabled": True, "daily": 120, "weekly": 300, "schedule_enabled": False}
+
+    def coordinator(device, policy, used, ready=True):
+        entry = SimpleNamespace(data={"device_id": device}, options=base | policy,
+                                state=ConfigEntryState.LOADED)
+        c = Mock(device_id=device, entry=entry, last_update_success=True,
+                 foreground=object())
+        c._foreground_data.return_value = {
+            "ready": ready, "totals": {"daily": used, "weekly": used}}
+        c.async_refresh = AsyncMock()
+        entry.runtime_data = c
+        return c
+
+    target = coordinator("target", target_policy, target_used)
+    peer = coordinator("peer", peer_policy, peer_used)
+    ignored = [coordinator("offline", {}, 0, ready=False),
+               coordinator("unlimited", {"unlimited": True}, 0),
+               coordinator("disabled", {"enabled": False}, 0),
+               coordinator("suspended", {"gaming_suspended": True}, 0)]
+    all_devices = [target, peer, *ignored]
+    original_peers = [dict(c.entry.options) for c in all_devices[1:]]
+    config = Mock()
+    config.async_entries.return_value = [c.entry for c in all_devices]
+
+    def save(entry, *, options):
+        assert entry is target.entry
+        entry.options = options
+        return True
+
+    config.async_update_entry.side_effect = save
+    hass = SimpleNamespace(config_entries=config)
+    totals = {"daily": target_used, "weekly": target_used}
+    before = effective_snapshot(target.entry.options, totals, now, "target", ready=True)
+    with patch("custom_components.hal_gaming_control.bonus_sync_control.dt_util.now",
+               return_value=now):
+        await async_sync_bonus(hass, target)
+        await async_sync_bonus(hass, target)
+    config.async_update_entry.assert_called_once()
+    after = effective_snapshot(target.entry.options, totals, now, "target", ready=True)
+    assert after.selection.remaining_seconds == 900
+    event = target.entry.options["parent_bonus_journal"]["events"][-1]
+    assert event["amount_seconds"] == 900 - before.selection.remaining_seconds
+    assert [c.entry.options for c in all_devices[1:]] == original_peers
