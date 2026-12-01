@@ -1,5 +1,5 @@
 {
-  "release": "HAL Gaming Control Preview 59",
+  "release": "HAL Gaming Control Preview 60",
   "windows_agent": "0.5.6",
-  "home_assistant": "0.19.7"
+  "home_assistant": "0.19.8"
 }
