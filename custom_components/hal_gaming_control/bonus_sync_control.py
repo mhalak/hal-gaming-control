@@ -1,4 +1,6 @@
 """HA-only one-shot remaining-time top-up; no Windows commands or peer mutation."""
+from collections import Counter
+
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
@@ -75,13 +77,18 @@ def sync_candidates(hass, coordinator, now):
     remaining, _ = _remaining_budgets(hass, coordinator, now)
     own = remaining[coordinator.device_id]
     offers = {}
-    for entry in hass.config_entries.async_entries(DOMAIN):
+    entries = hass.config_entries.async_entries(DOMAIN)
+    names = {entry.data["device_id"]: sync_source_name(hass, entry) for entry in entries}
+    counts = Counter(names.values())
+    for entry in entries:
         peer = entry.data["device_id"]
         if peer == coordinator.device_id or peer not in remaining:
             continue
         delta = int(max(0, remaining[peer] - own))
         if 0 < delta <= MAX_SYNC_SECONDS:
-            offers[peer] = (sync_source_name(hass, entry), delta, int(remaining[peer]))
+            name = names[peer]
+            label = f"{name} ({peer})" if counts[name] > 1 else name
+            offers[peer] = (label, delta, int(remaining[peer]))
     return offers
 
 
