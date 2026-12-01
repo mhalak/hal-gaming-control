@@ -8,11 +8,17 @@ This is the **human-readable development changelog**. For full technical release
 
 > **Preview software, not a deployment log.** Version numbers below describe changes recorded in source; they do **not** prove that a tagged GitHub Release, a signed Windows installer or an update on any real PC/HA instance exists. Always check the deployed build and the [current compatibility/deployment instructions](known_limitations.md).
 
-**Current source (Preview 60):** **Home Assistant 0.19.8** and **Windows agent 0.5.6**. These are **independently versioned**; a newer HA version does not imply a Windows update and vice versa. For the latest declared versions, see the always-updated [`release.json`](../release.json) rather than assuming this dated snapshot is still current.
+**Current source (Preview 61):** **Home Assistant 0.19.9** and **Windows agent 0.5.6**. These are **independently versioned**; a newer HA version does not imply a Windows update and vice versa. For the latest declared versions, see the always-updated [`release.json`](../release.json) rather than assuming this dated snapshot is still current.
 
 **🚨 BREAKING CHANGE** means an upgrade can require manual action or break compatibility with prior configs, entity IDs or MQTT payloads. Follow the linked migration instructions before updating; do not assume a normal in-place upgrade is safe.
 
 ## Home Assistant integration
+
+### 0.19.9 — Show signed Sync differences (#309, #310)
+- Show every eligible finite Sync peer, including zero and negative remaining-time differences, so a shared schedule deadline is visible instead of producing an empty list.
+- Zero, negative and above-cap rows are informational only; selecting them never grants or deducts gaming time. Positive eligible rows retain explicit source selection, fresh validation, exact-second grants and Undo.
+- Expose sync_status on the existing Select to distinguish an empty list from a calculation error. No new entities or Windows protocol changes.
+- Preview 61 / Windows 0.5.6 unchanged. Physical validation remains outstanding.
 
 ### 0.19.8 — Sync remaining gaming time with device selection (#307)
 - Sync now matches the remaining effective gaming time of an explicitly selected PC, not the sum of discretionary bonuses. The native dropdown previews the extra duration, friendly device name and remaining time; it refreshes every five seconds and rechecks the selected source on execution.

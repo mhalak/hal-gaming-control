@@ -1,3 +1,10 @@
+## 0.19.9 — Show signed Sync differences (#309, #310)
+
+- Show every eligible finite Sync peer, including zero and negative remaining-time differences, so a shared schedule deadline is visible instead of producing an empty list.
+- Zero, negative and above-cap rows are informational only; selecting them never grants or deducts gaming time. Positive eligible rows retain explicit source selection, fresh validation, exact-second grants and Undo.
+- Expose sync_status on the existing Select to distinguish an empty list from a calculation error. No new entities or Windows protocol changes.
+- Preview 61 / Windows 0.5.6 unchanged. Physical validation remains outstanding.
+
 ## 0.19.8 — Sync remaining gaming time with device selection (#307)
 
 - Sync now matches the remaining effective gaming time of an explicitly selected PC, not the sum of discretionary bonuses. The native dropdown previews the extra duration, friendly device name and remaining time; it refreshes every five seconds and rechecks the selected source on execution.
