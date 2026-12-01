@@ -56,6 +56,9 @@ BUTTON = vol.Schema({
     vol.Required("color"): vol.In(("neutral", "primary", "success", "warning", "danger")),
 }, extra=vol.PREVENT_EXTRA)
 SCHEMA_LOCK = vol.Schema(DEVICE, extra=vol.PREVENT_EXTRA)
+SCHEMA_SYNC = vol.Schema(DEVICE | {
+    vol.Required("source_device_id"): cv.string,
+}, extra=vol.PREVENT_EXTRA)
 SCHEMA_TERMINATE = vol.Schema(DEVICE | {
     vol.Optional("require_restriction", default=False): _strict_bool,
 }, extra=vol.PREVENT_EXTRA)
@@ -156,7 +159,8 @@ def async_setup_services(hass):
 
     async def async_sync(call):
         c = _coordinator(hass, call.data["device_id"])
-        await async_sync_bonus(hass, c)
+        source = _coordinator(hass, call.data["source_device_id"])
+        await async_sync_bonus(hass, c, source.device_id)
 
     async def async_add_penalty(call):
         c = _coordinator(hass, call.data["device_id"])
@@ -201,7 +205,7 @@ def async_setup_services(hass):
         ("lock_pc", async_lock_pc, SCHEMA_LOCK),
         ("terminate_game", async_terminate_game, SCHEMA_TERMINATE),
         ("add_bonus", async_add_bonus, SCHEMA_BONUS),
-        ("sync_bonus", async_sync, SCHEMA_LOCK),
+        ("sync_bonus", async_sync, SCHEMA_SYNC),
         ("add_penalty", async_add_penalty, SCHEMA_BONUS),
         ("cancel_today", async_cancel_today, SCHEMA_LOCK),
         ("set_unlimited", async_set_unlimited, SCHEMA_UNLIMITED),

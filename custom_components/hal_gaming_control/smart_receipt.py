@@ -92,6 +92,9 @@ def _titles(rows, now):
         seen[clock] += 1
         suffix = f" #{seen[clock]}" if counts[clock] > 1 else ""
         kind = "Sync Bonus" if row.get("source") == "sync" else "Parent Bonus"
+        source = row.get("sync_source_name") if row.get("source") == "sync" else None
+        if source:
+            kind += f" ← {source}"
         result[row["id"]] = f"{kind} ({clock}{suffix})"
     return result
 

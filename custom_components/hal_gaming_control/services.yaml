@@ -46,6 +46,11 @@ sync_bonus:
       selector:
         device:
           integration: hal_gaming_control
+    source_device_id:
+      required: true
+      selector:
+        device:
+          integration: hal_gaming_control
 
 set_unlimited:
   fields:

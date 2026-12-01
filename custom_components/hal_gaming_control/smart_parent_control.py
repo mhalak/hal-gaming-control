@@ -33,9 +33,10 @@ def prepare_live_grant(options, device_id, now, minutes, totals, *, ready):
     return prepare_grant(options, device_id, now, minutes, balances, schedule)
 
 
-def prepare_live_sync_grant(options, device_id, now, seconds, totals, *, ready):
+def prepare_live_sync_grant(options, device_id, now, seconds, totals, *, ready, sync_source=None):
     balances, schedule = _live_grant_context(options, device_id, now, totals, ready=ready)
-    return prepare_sync_grant(options, device_id, now, seconds, balances, schedule)
+    return prepare_sync_grant(options, device_id, now, seconds, balances, schedule,
+                              sync_source=sync_source)
 
 
 async def async_add_smart_bonus(hass, coordinator, minutes):
