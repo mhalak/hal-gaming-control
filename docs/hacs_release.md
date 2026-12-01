@@ -1,6 +1,6 @@
 # HACS / Marketplace publication and version policy
 
-**Current source:** HAL Gaming Control Preview 45 — HA integration **0.16.0**, Windows agent **0.5.2**. Profile Copy (#266) adds a one-submit native configuration dropdown and Configure menu pictograms while preserving destination-local accounting, identity and update authorization boundaries. Windows and Unified MQTT v3 are unchanged. This remains a **development preview**, not a signed Windows distribution or evidence of live deployment. See [HA release history](ha_releases.md) for prior changes.
+**Current source:** HAL Gaming Control Preview 60 — HA integration **0.19.8**, Windows agent **0.5.6**. Sync (#307) now offers explicit device selection and a remaining-time top-up preview. Windows and Unified MQTT v3 are unchanged. This remains a development preview; source version does not prove publication or deployment. See [HA release history](ha_releases.md).
 
 ## #189 — why Marketplace showed a commit after release
 

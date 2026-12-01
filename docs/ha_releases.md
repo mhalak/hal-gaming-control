@@ -1,3 +1,10 @@
+## 0.19.8 — Sync remaining gaming time with device selection (#307)
+
+- Sync now matches the remaining effective gaming time of an explicitly selected PC, not the sum of discretionary bonuses. The native dropdown previews the extra duration, friendly device name and remaining time; it refreshes every five seconds and rechecks the selected source on execution.
+- Exclude offline, unknown, unlimited, disabled, suspended and cancelled sources, and peers without a positive eligible difference. Record the source name and identity with each new exact-second Sync Bonus; preserve existing Undo, budgets and gaming history.
+- **Migration:** replace references to the retired Sync button with the native Select entity. The administrator action `hal_gaming_control.sync_bonus` now requires both `device_id` and `source_device_id` (HA device registry IDs).
+- Preview 60 / Windows 0.5.6 unchanged. No Windows protocol or binary changes; supervised physical validation remains outstanding.
+
 ## 0.19.7 — HA-authoritative termination clean cut (#280)
 - Retire the obsolete direct Terminate game button and fixed MQTT PRESS path. Keep the existing targeted button and native service, Lock PC, device identities, budget history and tracked applications.
 - Clear obsolete game names/action selections from HA configuration and prevent Profile Copy from restoring legacy options. Discovery v1 shape and unified v3 wire contract are unchanged.
