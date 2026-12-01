@@ -377,21 +377,25 @@ def test_sync_journal_rejects_downgrade_and_inconsistent_exact_amount():
 
 
 @pytest.mark.asyncio
-async def test_sync_button_requires_admin_context():
-    from custom_components.hal_gaming_control.button import SyncBonusButton
+async def test_sync_select_requires_admin_context():
+    from custom_components.hal_gaming_control.select import SyncBonusSelect
     entity, entry, committed = setup_select()
-    control = SyncBonusButton(entity.coordinator)
+    control = SyncBonusSelect(entity.coordinator)
     control.hass = entity.hass
-    with patch("custom_components.hal_gaming_control.button.async_sync_bonus", new_callable=AsyncMock) as sync:
+    label = "+13 min – Peer (15 min remaining)"
+    control._choices = {label: "pc2"}
+    with patch("custom_components.hal_gaming_control.select.async_sync_bonus", new_callable=AsyncMock) as sync, \\
+         patch.object(control, "_refresh_choices"), patch.object(control, "async_write_ha_state"):
         control.async_set_context(Context(user_id="child"))
         control.hass.auth.async_get_user.return_value = SimpleNamespace(is_admin=False)
         with pytest.raises(HomeAssistantError, match="administrator"):
-            await control.async_press()
+            await control.async_select_option(label)
         sync.assert_not_awaited()
         control.async_set_context(Context(user_id="parent-A"))
         control.hass.auth.async_get_user.return_value = SimpleNamespace(is_admin=True)
-        await control.async_press()
-        sync.assert_awaited_once_with(control.hass, entity.coordinator)
+        await control.async_select_option(label)
+        sync.assert_awaited_once_with(control.hass, entity.coordinator, "pc2")
+        assert control.current_option == "Select device"
     assert not committed
 
 
@@ -465,12 +469,26 @@ async def test_remaining_sync_uses_actual_limiting_budget(
     totals = {"daily": target_used, "weekly": target_used}
     before = effective_snapshot(target.entry.options, totals, now, "target", ready=True)
     with patch("custom_components.hal_gaming_control.bonus_sync_control.dt_util.now",
-               return_value=now):
-        await async_sync_bonus(hass, target)
-        await async_sync_bonus(hass, target)
+               return_value=now), patch(
+                   "custom_components.hal_gaming_control.bonus_sync_control.sync_source_name",
+                   return_value="Peer"):
+        await async_sync_bonus(hass, target, "peer")
+        await async_sync_bonus(hass, target, "peer")
     config.async_update_entry.assert_called_once()
     after = effective_snapshot(target.entry.options, totals, now, "target", ready=True)
     assert after.selection.remaining_seconds == 900
     event = target.entry.options["parent_bonus_journal"]["events"][-1]
     assert event["amount_seconds"] == 900 - before.selection.remaining_seconds
     assert [c.entry.options for c in all_devices[1:]] == original_peers
+
+
+def test_sync_option_preview_and_duplicate_names():
+    from custom_components.hal_gaming_control.select import sync_options
+    offers = {"pc2": ("Child", 780, 900), "pc3": ("Child", 1380, 1500),
+              "pc4": ("Other", 450, 570)}
+    choices = sync_options(offers)
+    assert choices == {
+        "+13 min – Child (pc2) (15 min remaining)": "pc2",
+        "+23 min – Child (pc3) (25 min remaining)": "pc3",
+        "+7m 30s – Other (9m 30s remaining)": "pc4",
+    }
