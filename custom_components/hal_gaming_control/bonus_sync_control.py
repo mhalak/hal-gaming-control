@@ -2,8 +2,9 @@
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
+from homeassistant.helpers import device_registry as dr
 
-from .bonus_sync import sync_difference
+from .bonus_sync import MAX_SYNC_SECONDS, sync_difference
 from .const import DOMAIN
 from .gaming_penalty import active_penalties
 from .smart_parent_control import prepare_live_sync_grant
@@ -54,13 +55,37 @@ def _remaining_budgets(hass, coordinator, now):
         seen.add(device)
         if entry is target or entry.state != ConfigEntryState.LOADED:
             continue
+        if entry.runtime_data is None:
+            continue
         peer = _remaining(entry.runtime_data, now)
         if peer is not None:
             result[device] = peer[0]
     return result, totals
 
 
-async def async_sync_bonus(hass, coordinator):
+def sync_source_name(hass, entry):
+    device = dr.async_get(hass).async_get_device(
+        identifiers={("mqtt", f"smarthouse_gaming_{entry.data['device_id']}")})
+    name = (device.name_by_user or device.name) if device else None
+    return name or entry.data.get("name") or entry.data["device_id"]
+
+
+def sync_candidates(hass, coordinator, now):
+    """Return only positive, bounded offers keyed by immutable peer identity."""
+    remaining, _ = _remaining_budgets(hass, coordinator, now)
+    own = remaining[coordinator.device_id]
+    offers = {}
+    for entry in hass.config_entries.async_entries(DOMAIN):
+        peer = entry.data["device_id"]
+        if peer == coordinator.device_id or peer not in remaining:
+            continue
+        delta = int(max(0, remaining[peer] - own))
+        if 0 < delta <= MAX_SYNC_SECONDS:
+            offers[peer] = (sync_source_name(hass, entry), delta, int(remaining[peer]))
+    return offers
+
+
+async def async_sync_bonus(hass, coordinator, source_device_id):
     """Refresh target, compare live effective budgets, then commit without yielding.
 
     Only fresh finite peers participate. Concurrent clicks are serialized by the
@@ -70,12 +95,20 @@ async def async_sync_bonus(hass, coordinator):
     now = dt_util.now()
     try:
         remaining, totals = _remaining_budgets(hass, coordinator, now)
-        difference = sync_difference(coordinator.device_id, remaining)
+        if source_device_id == coordinator.device_id or source_device_id not in remaining:
+            raise ValueError("Selected Sync source is no longer eligible")
+        difference = sync_difference(coordinator.device_id, {
+            coordinator.device_id: remaining[coordinator.device_id],
+            source_device_id: remaining[source_device_id],
+        })
         if not difference:
             return
         entry = coordinator.entry
+        source = next(e for e in hass.config_entries.async_entries(DOMAIN)
+                      if e.data["device_id"] == source_device_id)
         candidate = prepare_live_sync_grant(
-            entry.options, coordinator.device_id, now, difference, totals, ready=True)
+            entry.options, coordinator.device_id, now, difference, totals, ready=True,
+            sync_source=(source_device_id, sync_source_name(hass, source)))
         if dt_util.now().date() != now.date():
             raise ValueError("Local date changed during bonus sync; try again")
     except (ValueError, TypeError) as error:
