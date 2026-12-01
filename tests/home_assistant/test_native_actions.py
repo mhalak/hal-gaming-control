@@ -846,3 +846,39 @@ async def test_native_sync_rejects_suspension_and_serializes_concurrent_topups(
     assert bonus_entitlement_seconds(other.options, "pc3", dt_util.now()) == 600
     for entry in (target, peer, other):
         assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_native_sync_select_shows_equal_schedule_and_signed_peer_differences(
+        hass, enable_custom_integrations, mqtt_mock):
+    from datetime import timedelta
+    from homeassistant.util import dt as dt_util
+    from pytest_homeassistant_custom_component.common import async_fire_time_changed
+
+    now = dt_util.now()
+    start = (now - timedelta(hours=1)).strftime("%H:%M")
+    end = (now + timedelta(hours=1)).strftime("%H:%M")
+    schedule = {"enabled": True, "daily": 180, "weekly": 300,
+                "schedule_enabled": True, "schedule_start": start, "schedule_end": end,
+                "weekend_schedule_start": start, "weekend_schedule_end": end}
+    target, _ = await setup_device(hass, "pc1", options=schedule)
+    equal, _ = await setup_device(hass, "pc2", options=schedule)
+    lower, _ = await setup_device(hass, "pc3", options={
+        "enabled": True, "daily": 15, "weekly": 300, "schedule_enabled": False})
+    for device in ("pc1", "pc2", "pc3"):
+        await make_fresh(hass, device)
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=6))
+    await hass.async_block_till_done()
+    registry = er.async_get(hass)
+    target_select = registry.async_get_entity_id("select", DOMAIN, "pc1_sync_bonus")
+    lower_select = registry.async_get_entity_id("select", DOMAIN, "pc3_sync_bonus")
+    state = hass.states.get(target_select)
+    assert state.state == "Select device"
+    assert state.attributes["sync_status"] == "Ready"
+    choices = state.attributes["options"]
+    assert any(label.startswith("0 min – pc2 (") for label in choices)
+    assert any(label.startswith("-") and "pc3 (" in label for label in choices)
+    assert any(label.startswith("+") and "pc1 (" in label
+               for label in hass.states.get(lower_select).attributes["options"])
+    for entry in (target, equal, lower):
+        assert "parent_bonus_journal" not in entry.options
+        assert await hass.config_entries.async_unload(entry.entry_id)
