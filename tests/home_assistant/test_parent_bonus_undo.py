@@ -384,7 +384,7 @@ async def test_sync_select_requires_admin_context():
     control.hass = entity.hass
     label = "+13 min – Peer (15 min remaining)"
     control._choices = {label: "pc2"}
-    with patch("custom_components.hal_gaming_control.select.async_sync_bonus", new_callable=AsyncMock) as sync, \\
+    with patch("custom_components.hal_gaming_control.select.async_sync_bonus", new_callable=AsyncMock) as sync, \
          patch.object(control, "_refresh_choices"), patch.object(control, "async_write_ha_state"):
         control.async_set_context(Context(user_id="child"))
         control.hass.auth.async_get_user.return_value = SimpleNamespace(is_admin=False)
@@ -431,7 +431,7 @@ def test_sync_bonus_uses_verified_unlimited_credit_without_copying_it():
 async def test_remaining_sync_uses_actual_limiting_budget(
         target_policy, target_used, peer_policy, peer_used):
     from homeassistant.config_entries import ConfigEntryState
-    from custom_components.hal_gaming_control.bonus_sync_control import async_sync_bonus
+    from custom_components.hal_gaming_control.bonus_sync_control import async_sync_bonus, sync_candidates
     from custom_components.hal_gaming_control.smart_policy import effective_snapshot
 
     now = at()
@@ -454,7 +454,8 @@ async def test_remaining_sync_uses_actual_limiting_budget(
                coordinator("unlimited", {"unlimited": True}, 0),
                coordinator("disabled", {"enabled": False}, 0),
                coordinator("suspended", {"gaming_suspended": True}, 0)]
-    all_devices = [target, peer, *ignored]
+    larger = coordinator("larger", {"daily": 25}, 0)
+    all_devices = [target, peer, larger, *ignored]
     original_peers = [dict(c.entry.options) for c in all_devices[1:]]
     config = Mock()
     config.async_entries.return_value = [c.entry for c in all_devices]
@@ -472,6 +473,11 @@ async def test_remaining_sync_uses_actual_limiting_budget(
                return_value=now), patch(
                    "custom_components.hal_gaming_control.bonus_sync_control.sync_source_name",
                    return_value="Peer"):
+        offers = sync_candidates(hass, target, now)
+        assert set(offers) == {"peer", "larger"}
+        assert offers["peer"][1] == 900 - before.selection.remaining_seconds
+        with pytest.raises(HomeAssistantError, match="no longer eligible"):
+            await async_sync_bonus(hass, target, "unlimited")
         await async_sync_bonus(hass, target, "peer")
         await async_sync_bonus(hass, target, "peer")
     config.async_update_entry.assert_called_once()
@@ -479,6 +485,8 @@ async def test_remaining_sync_uses_actual_limiting_budget(
     assert after.selection.remaining_seconds == 900
     event = target.entry.options["parent_bonus_journal"]["events"][-1]
     assert event["amount_seconds"] == 900 - before.selection.remaining_seconds
+    assert event["sync_source_device_id"] == "peer"
+    assert event["sync_source_name"] == "Peer"
     assert [c.entry.options for c in all_devices[1:]] == original_peers
 
 
