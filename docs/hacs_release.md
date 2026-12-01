@@ -1,6 +1,6 @@
 # HACS / Marketplace publication and version policy
 
-**Current source:** HAL Gaming Control Preview 60 — HA integration **0.19.8**, Windows agent **0.5.6**. Sync (#307) now offers explicit device selection and a remaining-time top-up preview. Windows and Unified MQTT v3 are unchanged. This remains a development preview; source version does not prove publication or deployment. See [HA release history](ha_releases.md).
+**Current source:** HAL Gaming Control Preview 61 — HA integration **0.19.9**, Windows agent **0.5.6**. Sync (#307) now offers explicit device selection and a remaining-time top-up preview. Zero and negative Sync differences are visible but non-actionable (#310). Windows and Unified MQTT v3 are unchanged. This remains a development preview; source version does not prove publication or deployment. See [HA release history](ha_releases.md).
 
 ## #189 — why Marketplace showed a commit after release
 
