@@ -828,7 +828,7 @@ async def test_native_sync_rejects_suspension_and_serializes_concurrent_topups(
     await make_fresh(hass, "pc1")
     await make_fresh(hass, "pc2")
     await make_fresh(hass, "pc3")
-    await call(hass, "set_suspended", device_id, enabled=True
+    await call(hass, "set_suspended", device_id, enabled=True)
     await hass.async_block_till_done()
     with pytest.raises(HomeAssistantError, match="suspended"):
         await call(hass, "sync_bonus", device_id)
