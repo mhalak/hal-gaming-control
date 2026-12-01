@@ -785,28 +785,31 @@ async def test_native_sync_bonus_is_exact_idempotent_and_device_local(
     peer, peer_id = await setup_device(hass, "pc2", options=peer_opts)
     assert target_id != peer_id
     assert hass.services.has_service(DOMAIN, "sync_bonus")
-    button_id = er.async_get(hass).async_get_entity_id("button", DOMAIN, "pc1_sync_bonus")
-    assert button_id is not None
+    select_id = er.async_get(hass).async_get_entity_id("select", DOMAIN, "pc1_sync_bonus")
+    assert select_id is not None
+    assert er.async_get(hass).async_get_entity_id("button", DOMAIN, "pc1_sync_bonus") is None
     with patch.object(mqtt, "async_publish", new_callable=AsyncMock) as publish:
         with pytest.raises(HomeAssistantError):
-            await call(hass, "sync_bonus", target_id)
+            await call(hass, "sync_bonus", target_id, source_device_id=peer_id)
         assert target.options == target_opts
         await make_fresh(hass, "pc1")
-        # No verified peer balance while offline: safe no-op.
-        await call(hass, "sync_bonus", target_id)
+        # No verified peer balance while offline: reject the explicit source.
+        with pytest.raises(HomeAssistantError):
+            await call(hass, "sync_bonus", target_id, source_device_id=peer_id)
         assert target.options == target_opts
         await make_fresh(hass, "pc2")
-        await call(hass, "sync_bonus", target_id)
+        await call(hass, "sync_bonus", target_id, source_device_id=peer_id)
         await hass.async_block_till_done()
         events = target.options["parent_bonus_journal"]["events"]
         assert len(events) == 2 and events[-1]["amount_seconds"] == 750
         assert events[-1]["source"] == "sync"
+        assert events[-1]["sync_source_device_id"] == "pc2"
         snapshot = effective_snapshot(target.options, {"daily": 0, "weekly": 0},
                                       dt_util.now(), "pc1", ready=True)
         assert snapshot.selection.remaining_seconds == 900
         assert peer.options == peer_opts
         saved = dict(target.options)
-        await call(hass, "sync_bonus", target_id)
+        await call(hass, "sync_bonus", target_id, source_device_id=peer_id)
         assert target.options == saved
         publish.assert_not_called()
     assert await hass.config_entries.async_unload(target.entry_id)
@@ -823,7 +826,7 @@ async def test_native_sync_rejects_suspension_and_serializes_concurrent_topups(
     stamp = dt_util.now()
     policy = {"enabled": True, "daily": 120, "weekly": 300}
     target, device_id = await setup_device(hass, "pc1", options=policy)
-    peer, _ = await setup_device(hass, "pc2", options=add_parent_grant(policy, "pc2", stamp, 30))
+    peer, peer_id = await setup_device(hass, "pc2", options=add_parent_grant(policy, "pc2", stamp, 30))
     other, _ = await setup_device(hass, "pc3", options=add_parent_grant(policy, "pc3", stamp, 10))
     await make_fresh(hass, "pc1")
     await make_fresh(hass, "pc2")
@@ -831,12 +834,12 @@ async def test_native_sync_rejects_suspension_and_serializes_concurrent_topups(
     await call(hass, "set_suspended", device_id, enabled=True)
     await hass.async_block_till_done()
     with pytest.raises(HomeAssistantError, match="suspended"):
-        await call(hass, "sync_bonus", device_id)
+        await call(hass, "sync_bonus", device_id, source_device_id=peer_id)
     assert "parent_bonus_journal" not in target.options
     await call(hass, "set_suspended", device_id, enabled=False)
     await hass.async_block_till_done()
-    await asyncio.gather(call(hass, "sync_bonus", device_id),
-                         call(hass, "sync_bonus", device_id))
+    await asyncio.gather(call(hass, "sync_bonus", device_id, source_device_id=peer_id),
+                         call(hass, "sync_bonus", device_id, source_device_id=peer_id))
     await hass.async_block_till_done()
     assert bonus_entitlement_seconds(target.options, "pc1", dt_util.now()) == 1800
     assert len(target.options["parent_bonus_journal"]["events"]) == 1
