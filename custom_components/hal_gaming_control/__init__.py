@@ -109,5 +109,5 @@ def _remove_legacy_statistics(hass, entry):
                 or (domain == "binary_sensor" and key == "allowed")
                 or (domain == "number" and key in {"daily_limit", "weekly_limit", "weekend_daily_limit"})
                 or (domain == "select" and key in {"add_action", "remove_action"})
-                or (domain == "button" and key == "terminate_game")):
+                or (domain == "button" and key in {"terminate_game", "sync_bonus"})):
             registry.async_remove(entity.entity_id)
