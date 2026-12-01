@@ -5,11 +5,17 @@ state. Only rows marked with ⛔ are actions; all other rows are read-only.
 The native select service supplies the acting user's context through
 Entity.async_set_context. Anonymous and non-admin calls fail closed.
 """
+from datetime import timedelta
+from collections import Counter
 from homeassistant.components.select import SelectEntity
+from homeassistant.core import callback
+from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
 
 from .entity import GamingEntity
+from .bonus_sync_control import async_sync_bonus, sync_candidates
+from .penalty_control import async_require_admin
 from .budget_select import TOTAL_ROW_INDEX, budget_select_rows
 from .parent_bonus import parent_bonus_legacy_today, parent_grants_today, revoke_parent_grant
 from .smart_bonus_transaction import cancel_grant
@@ -17,7 +23,7 @@ from .gaming_penalty import undo_penalty
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
-    async_add_entities([ParentBonusGrantSelect(entry.runtime_data)])
+    async_add_entities([ParentBonusGrantSelect(entry.runtime_data), SyncBonusSelect(entry.runtime_data)])
 
 
 class ParentBonusGrantSelect(GamingEntity, SelectEntity):
@@ -126,3 +132,75 @@ class ParentBonusGrantSelect(GamingEntity, SelectEntity):
         # State always points back to ∑ TOTAL; the grant vanishes
         # immediately as soon as the config-entry update takes effect.
         self.async_write_ha_state()
+
+
+SYNC_PLACEHOLDER = "Select device"
+
+
+def _sync_duration(seconds):
+    minutes, remainder = divmod(seconds, 60)
+    if remainder:
+        return f"{minutes}m {remainder}s" if minutes else f"{remainder}s"
+    return f"{minutes} min"
+
+
+def sync_options(offers):
+    """Plain native select labels, with immutable peer IDs kept in the mapping."""
+    names = Counter(name for name, _, _ in offers.values())
+    result = {}
+    for peer, (name, delta, remaining) in sorted(offers.items(), key=lambda item: (item[1][0].casefold(), item[0])):
+        display = f"{name} ({peer})" if names[name] > 1 else name
+        label = f"+{_sync_duration(delta)} – {display} ({_sync_duration(remaining)} remaining)"
+        # Never let a display-name collision redirect a choice.
+        while label in result:
+            label += f" [{peer}]"
+        result[label] = peer
+    return result
+
+
+class SyncBonusSelect(GamingEntity, SelectEntity):
+    """Explicit source selection with a periodically refreshed preview."""
+
+    _attr_icon = "mdi:sync"
+    _attr_current_option = SYNC_PLACEHOLDER
+
+    def __init__(self, coordinator):
+        super().__init__(coordinator, "sync_bonus", "Sync with other devices")
+        self._choices = {}
+
+    @property
+    def available(self):
+        return True
+
+    @property
+    def options(self):
+        return [SYNC_PLACEHOLDER, *self._choices]
+
+    async def async_added_to_hass(self):
+        await super().async_added_to_hass()
+        self.async_on_remove(async_track_time_interval(
+            self.hass, self._refresh_choices, timedelta(seconds=5)))
+        self._refresh_choices()
+
+    @callback
+    def _refresh_choices(self, _now=None):
+        try:
+            choices = sync_options(sync_candidates(self.hass, self.coordinator, dt_util.now()))
+        except (ValueError, TypeError):
+            choices = {}
+        if choices != self._choices:
+            self._choices = choices
+            self.async_write_ha_state()
+
+    async def async_select_option(self, option):
+        if option == SYNC_PLACEHOLDER:
+            return
+        peer = self._choices.get(option)
+        if peer is None:
+            raise HomeAssistantError("Sync preview changed; open the list again")
+        await async_require_admin(self.hass, getattr(self, "_context", None))
+        try:
+            await async_sync_bonus(self.hass, self.coordinator, peer)
+        finally:
+            self._refresh_choices()
+            self.async_write_ha_state()
