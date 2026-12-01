@@ -99,16 +99,20 @@ def prepare_grant(options, device_id, now, amount_minutes, base_balances,
 
 
 def prepare_sync_grant(options, device_id, now, amount_seconds, base_balances,
-                       schedule_options=None):
+                       schedule_options=None, *, sync_source=None):
     """Persist one exact-second sync grant, using the same replay as manual grants."""
     if type(amount_seconds) is not int or not 0 < amount_seconds <= 36000:
         raise ValueError("Sync bonus must be 1–36000 whole seconds")
     snapshot = capture_intent(now, base_balances, schedule_options)
     candidate = _compact(options, now)
-    journal = _append_grant(candidate, device_id, now, {
-        "minutes": amount_seconds // 60, "amount_seconds": amount_seconds,
-        "source": "sync", "smart_intent": snapshot,
-    })
+    fields = {"minutes": amount_seconds // 60, "amount_seconds": amount_seconds,
+              "source": "sync", "smart_intent": snapshot}
+    if sync_source is not None:
+        peer, name = sync_source
+        if not isinstance(peer, str) or not peer or peer == device_id or not isinstance(name, str) or not name:
+            raise ValueError("Invalid Sync source identity")
+        fields.update(sync_source_device_id=peer, sync_source_name=name)
+    journal = _append_grant(candidate, device_id, now, fields)
     journal["version"] = SYNC_JOURNAL_VERSION
     event = journal["events"][-1]
     _recompute(journal, device_id, from_id=event["id"], new_id=event["id"])
