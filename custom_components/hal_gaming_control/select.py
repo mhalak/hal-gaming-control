@@ -15,6 +15,7 @@ from homeassistant.util import dt as dt_util
 
 from .entity import GamingEntity
 from .bonus_sync_control import async_sync_bonus, sync_candidates
+from .bonus_sync import MAX_SYNC_SECONDS
 from .penalty_control import async_require_admin
 from .budget_select import TOTAL_ROW_INDEX, budget_select_rows
 from .parent_bonus import parent_bonus_legacy_today, parent_grants_today, revoke_parent_grant
@@ -144,17 +145,24 @@ def _sync_duration(seconds):
     return f"{minutes} min"
 
 
+def _sync_delta_label(delta):
+    sign = "+" if delta > 0 else "-" if delta < 0 else ""
+    return sign + _sync_duration(abs(delta))
+
+
 def sync_options(offers):
     """Plain native select labels, with immutable peer IDs kept in the mapping."""
     names = Counter(name for name, _, _ in offers.values())
     result = {}
     for peer, (name, delta, remaining) in sorted(offers.items(), key=lambda item: (item[1][0].casefold(), item[0])):
         display = f"{name} ({peer})" if names[name] > 1 else name
-        label = f"+{_sync_duration(delta)} – {display} ({_sync_duration(remaining)} remaining)"
+        label = f"{_sync_delta_label(delta)} – {display} ({_sync_duration(remaining)} remaining)"
+        if delta > MAX_SYNC_SECONDS:
+            label += " – limit exceeded"
         # Never let a display-name collision redirect a choice.
         while label in result:
             label += f" [{peer}]"
-        result[label] = peer
+        result[label] = peer if 0 < delta <= MAX_SYNC_SECONDS else None
     return result
 
 
@@ -167,6 +175,7 @@ class SyncBonusSelect(GamingEntity, SelectEntity):
     def __init__(self, coordinator):
         super().__init__(coordinator, "sync_bonus", "Sync with other devices")
         self._choices = {}
+        self._sync_status = "Waiting for verified budgets"
 
     @property
     def available(self):
@@ -175,6 +184,10 @@ class SyncBonusSelect(GamingEntity, SelectEntity):
     @property
     def options(self):
         return [SYNC_PLACEHOLDER, *self._choices]
+
+    @property
+    def extra_state_attributes(self):
+        return {"sync_status": self._sync_status}
 
     async def async_added_to_hass(self):
         await super().async_added_to_hass()
@@ -186,18 +199,24 @@ class SyncBonusSelect(GamingEntity, SelectEntity):
     def _refresh_choices(self, _now=None):
         try:
             choices = sync_options(sync_candidates(self.hass, self.coordinator, dt_util.now()))
-        except (ValueError, TypeError):
+            status = "Ready" if choices else "No eligible devices"
+        except (ValueError, TypeError) as error:
             choices = {}
-        if choices != self._choices:
+            status = f"Sync unavailable: {error}"
+        if choices != self._choices or status != self._sync_status:
             self._choices = choices
+            self._sync_status = status
             self.async_write_ha_state()
 
     async def async_select_option(self, option):
         if option == SYNC_PLACEHOLDER:
             return
-        peer = self._choices.get(option)
-        if peer is None:
+        if option not in self._choices:
             raise HomeAssistantError("Sync preview changed; open the list again")
+        peer = self._choices[option]
+        if peer is None:
+            self.async_write_ha_state()
+            return  # Informational row: never grant or deduct, even if the live budget changed.
         await async_require_admin(self.hass, getattr(self, "_context", None))
         try:
             await async_sync_bonus(self.hass, self.coordinator, peer)

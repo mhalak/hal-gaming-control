@@ -500,3 +500,37 @@ def test_sync_option_preview_and_duplicate_names():
         "+23 min – Child (pc3) (25 min remaining)": "pc3",
         "+7m 30s – Other (9m 30s remaining)": "pc4",
     }
+
+
+def test_sync_option_zero_negative_and_oversized_are_information_only():
+    from custom_components.hal_gaming_control.select import sync_options
+    assert sync_options({
+        "same": ("Same", 0, 900),
+        "less": ("Less", -1200, 60),
+        "fraction": ("Fraction", -30, 870),
+        "more": ("More", 780, 1680),
+        "large": ("Large", 36001, 36901),
+    }) == {
+        "0 min – Same (15 min remaining)": None,
+        "-20 min – Less (1 min remaining)": None,
+        "-30s – Fraction (14m 30s remaining)": None,
+        "+13 min – More (28 min remaining)": "more",
+        "+600m 1s – Large (615m 1s remaining) – limit exceeded": None,
+    }
+
+
+@pytest.mark.asyncio
+async def test_sync_informational_selection_never_calls_grant():
+    from custom_components.hal_gaming_control.select import SyncBonusSelect
+    entity, entry, committed = setup_select()
+    control = SyncBonusSelect(entity.coordinator)
+    control.hass = entity.hass
+    control._choices = {"0 min – Same": None, "-20 min – Less": None}
+    with patch("custom_components.hal_gaming_control.select.async_sync_bonus", new_callable=AsyncMock) as sync, patch.object(control, "async_write_ha_state"):
+        for label in control._choices:
+            await control.async_select_option(label)
+            assert control.current_option == "Select device"
+        sync.assert_not_awaited()
+        with pytest.raises(HomeAssistantError, match="preview changed"):
+            await control.async_select_option("stale positive label")
+    assert not committed

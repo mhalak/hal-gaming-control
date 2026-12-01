@@ -6,7 +6,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
 from homeassistant.helpers import device_registry as dr
 
-from .bonus_sync import MAX_SYNC_SECONDS, sync_difference
+from .bonus_sync import sync_difference
 from .const import DOMAIN
 from .gaming_penalty import active_penalties
 from .smart_parent_control import prepare_live_sync_grant
@@ -73,7 +73,7 @@ def sync_source_name(hass, entry):
 
 
 def sync_candidates(hass, coordinator, now):
-    """Return only positive, bounded offers keyed by immutable peer identity."""
+    """Return signed differences for every eligible finite peer, even if no grant is needed."""
     remaining, _ = _remaining_budgets(hass, coordinator, now)
     own = remaining[coordinator.device_id]
     offers = {}
@@ -84,11 +84,10 @@ def sync_candidates(hass, coordinator, now):
         peer = entry.data["device_id"]
         if peer == coordinator.device_id or peer not in remaining:
             continue
-        delta = int(max(0, remaining[peer] - own))
-        if 0 < delta <= MAX_SYNC_SECONDS:
-            name = names[peer]
-            label = f"{name} ({peer})" if counts[name] > 1 else name
-            offers[peer] = (label, delta, int(remaining[peer]))
+        delta = int(remaining[peer] - own)
+        name = names[peer]
+        label = f"{name} ({peer})" if counts[name] > 1 else name
+        offers[peer] = (label, delta, int(remaining[peer]))
     return offers
 
 
