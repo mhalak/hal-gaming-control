@@ -8,11 +8,18 @@ This is the **human-readable development changelog**. For full technical release
 
 > **Preview software, not a deployment log.** Version numbers below describe changes recorded in source; they do **not** prove that a tagged GitHub Release, a signed Windows installer or an update on any real PC/HA instance exists. Always check the deployed build and the [current compatibility/deployment instructions](known_limitations.md).
 
-**Current source (Preview 61):** **Home Assistant 0.19.9** and **Windows agent 0.5.6**. These are **independently versioned**; a newer HA version does not imply a Windows update and vice versa. For the latest declared versions, see the always-updated [`release.json`](../release.json) rather than assuming this dated snapshot is still current.
+**Current source (Preview 62):** **Home Assistant 0.19.10** and **Windows agent 0.5.7**. These are **independently versioned**; a newer HA version does not imply a Windows update and vice versa. For the latest declared versions, see the always-updated [`release.json`](../release.json) rather than assuming this dated snapshot is still current.
 
 **🚨 BREAKING CHANGE** means an upgrade can require manual action or break compatibility with prior configs, entity IDs or MQTT payloads. Follow the linked migration instructions before updating; do not assume a normal in-place upgrade is safe.
 
 ## Home Assistant integration
+
+### 0.19.10 — Restriction reason popup (#312, #313)
+
+- Add an optional `show_restriction_popup: true` field to the existing native `terminate_game` action, alongside `require_restriction: true`. Show the authoritative restriction reason only after a correlated successful Windows process-exit confirmation.
+- Explain exhausted daily/weekly/game budgets, scheduled hours, penalties, cancellations and parent suspension. Reuse the existing popup v2 renderer with hidden countdown and progress; preserve ordinary manual controls and existing warning automations.
+- Requires Windows agent 0.5.7 advertising exit confirmation and popup v2. Older agents retain existing termination behavior without the new popup. Missing, rejected, expired or duplicate results do not open the notice. Enable the option explicitly in the enforcement automation after compatible updates; no new automatic enforcement is installed.
+- Preview 62; physical acceptance remains outstanding. No storage migration or entity ID changes.
 
 ### 0.19.9 — Show signed Sync differences (#309, #310)
 - Show every eligible finite Sync peer, including zero and negative remaining-time differences, so a shared schedule deadline is visible instead of producing an empty list.
@@ -279,6 +286,11 @@ This is the **human-readable development changelog**. For full technical release
 - Initial HA integration and Windows agent protocol used during early development.
 
 ## Windows agent
+
+### 0.5.7 — Confirm process exit for restriction popup (#312, #313)
+- Wait up to one second for verified process exit after issuing the existing targeted termination request; do not report success on timeout.
+- Advertise `terminate_exit_confirmation_protocol: 1` for the compatible HA 0.19.10 notice. Existing targeted command/result envelopes and unified v3 monitoring are retained. No local policy or new popup renderer.
+- Private trusted build and supervised physical acceptance are separate from HA Marketplace publication.
 
 ### 0.5.6 — HA-authoritative termination clean cut (#280)
 - Ignore and retire the obsolete local Windows `games` configuration, remove local process scanning and fixed mass termination, always advertise targeted termination. The retained v1 discovery schema still includes an empty `games` array; unified v3 and the verified targeted command envelope are unchanged.

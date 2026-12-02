@@ -1,3 +1,10 @@
+## 0.19.10 — Restriction reason popup (#312, #313)
+
+- Add an optional `show_restriction_popup: true` field to the existing native `terminate_game` action, alongside `require_restriction: true`. Show the authoritative restriction reason only after a correlated successful Windows process-exit confirmation.
+- Explain exhausted daily/weekly/game budgets, scheduled hours, penalties, cancellations and parent suspension. Reuse the existing popup v2 renderer with hidden countdown and progress; preserve ordinary manual controls and existing warning automations.
+- Requires Windows agent 0.5.7 advertising exit confirmation and popup v2. Older agents retain existing termination behavior without the new popup. Missing, rejected, expired or duplicate results do not open the notice. Enable the option explicitly in the enforcement automation after compatible updates; no new automatic enforcement is installed.
+- Preview 62; physical acceptance remains outstanding. No storage migration or entity ID changes.
+
 ## 0.19.9 — Show signed Sync differences (#309, #310)
 
 - Show every eligible finite Sync peer, including zero and negative remaining-time differences, so a shared schedule deadline is visible instead of producing an empty list.
