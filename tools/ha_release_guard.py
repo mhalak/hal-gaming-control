@@ -42,6 +42,15 @@ def version_and_notes(root: Path) -> tuple[str, str]:
     return version, body
 
 
+def auto_release_needed(version: str, latest: str) -> bool:
+    """Only a strictly newer HA version after the manual Preview 62 cutoff."""
+    if not SEMVER.fullmatch(version) or not SEMVER.fullmatch(latest):
+        raise ValueError("Invalid automatic HA release version or latest tag")
+    candidate = tuple(map(int, version.split(".")))
+    published = tuple(map(int, latest.split(".")))
+    return candidate > (0, 19, 10) and candidate > published
+
+
 def _run_order(run: dict) -> tuple[int, int]:
     number, attempt = run.get("run_number"), run.get("run_attempt")
     if any(type(value) is not int or value < 1 for value in (number, attempt)):
@@ -102,8 +111,9 @@ def build_notes(version: str, body: str, sha: str) -> str:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("version", "check", "gate", "notes"))
+    parser.add_argument("command", choices=("version", "check", "gate", "notes", "auto-needed"))
     parser.add_argument("--sha")
+    parser.add_argument("--latest")
     parser.add_argument("--runs-file")
     parser.add_argument("--output")
     args = parser.parse_args()
@@ -111,6 +121,11 @@ def main() -> int:
         version, body = version_and_notes(ROOT)
         if args.command == "version":
             print(version)
+            return 0
+        if args.command == "auto-needed":
+            if args.latest is None:
+                raise ValueError("--latest required")
+            print("yes" if auto_release_needed(version, args.latest) else "no")
             return 0
         if not args.sha or not SHA.fullmatch(args.sha):
             raise ValueError("Exact 40-digit SHA required")
