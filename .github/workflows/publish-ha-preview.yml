@@ -1,7 +1,19 @@
 name: Publish HA Marketplace version
-# Never publish just because a PR merged. One controlled operator action.
+# An explicit HA version increment authorizes publication only after exact-main CI.
 on:
   workflow_dispatch:
+  workflow_run:
+    workflows:
+      - HA integration CI
+      - Windows agent CI
+      - Direct MQTT runtime CI
+      - Recorder coverage CI
+      - HACS validation
+      - Security CI
+      - CodeQL
+      - Python code quality
+    types: [completed]
+    branches: [main]
   issue_comment:
     types: [created]
 permissions:
@@ -11,6 +23,11 @@ jobs:
     if: >-
       github.ref == 'refs/heads/main' &&
       (github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'workflow_run' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.head_repository.id == github.repository_id &&
+       github.event.workflow_run.head_branch == 'main') ||
       (github.event_name == 'issue_comment' &&
        github.event.issue.number == 189 &&
        github.event.issue.pull_request == null &&
@@ -37,17 +54,39 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_COMMAND: ${{ github.event.comment.body }}
+          TRIGGER_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
           set -euo pipefail
           SOURCE_SHA="$(git rev-parse HEAD)"
           MAIN_SHA="$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq '.commit.sha')"
-          [[ "$SOURCE_SHA" == "$MAIN_SHA" ]] || { echo "Main advanced"; exit 1; }
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_run" ]]; then
+            [[ "$TRIGGER_SHA" == "$SOURCE_SHA" ]] && [[ "$SOURCE_SHA" == "$MAIN_SHA" ]] || {
+              echo "Ignoring completion for superseded main"; exit 0;
+            }
+          else
+            [[ "$SOURCE_SHA" == "$MAIN_SHA" ]] || { echo "Main advanced"; exit 1; }
+          fi
           python tools/release_identity.py check
           python tools/ha_release_guard.py check --sha "$SOURCE_SHA"
           python -m unittest discover -s tests -p test_ha_release_guard.py -q
 
+          VERSION="$(python tools/ha_release_guard.py version)"
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_run" ]]; then
+            LATEST="$(gh release view -R "$GITHUB_REPOSITORY" --json tagName --jq .tagName)"
+            NEEDED="$(python tools/ha_release_guard.py auto-needed --latest "$LATEST")"
+            [[ "$NEEDED" == "yes" ]] || { echo "No new automatic HA release"; exit 0; }
+            # Automatic publication never modifies an existing tag or release.
+            if git show-ref --verify --quiet "refs/tags/$VERSION"; then
+              echo "Version tag already exists; investigate via manual workflow"; exit 1
+            fi
+          fi
+
           verified=false
-          for attempt in $(seq 1 36); do
+          # Each successful main check generates another completion event.
+          # Automatic runs need not occupy a runner polling all other checks.
+          attempts=36
+          [[ "$GITHUB_EVENT_NAME" != "workflow_run" ]] || attempts=3
+          for attempt in $(seq 1 "$attempts"); do
             gh api --method GET "repos/$GITHUB_REPOSITORY/actions/runs" \
               -f head_sha="$SOURCE_SHA" -f event=push -f per_page=100 > "$RUNNER_TEMP/ha-release-runs.json"
             if python tools/ha_release_guard.py gate \
@@ -55,13 +94,25 @@ jobs:
               verified=true
               break
             fi
-            sleep 10
+            if [[ "$GITHUB_EVENT_NAME" == "workflow_run" ]]; then
+              [[ "$attempt" == "$attempts" ]] || sleep 5
+            else
+              sleep 10
+            fi
           done
-          [[ "$verified" == true ]] || { echo "Required main CI not green"; exit 1; }
+          if [[ "$verified" != true ]]; then
+            if [[ "$GITHUB_EVENT_NAME" == "workflow_run" ]]; then
+              echo "Publication deferred: main CI is incomplete or not green"; exit 0
+            fi
+            echo "Required main CI not green"; exit 1
+          fi
           MAIN_SHA="$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq '.commit.sha')"
-          [[ "$SOURCE_SHA" == "$MAIN_SHA" ]] || { echo "Main advanced after CI"; exit 1; }
+          if [[ "$SOURCE_SHA" != "$MAIN_SHA" ]]; then
+            echo "Main advanced after CI"
+            [[ "$GITHUB_EVENT_NAME" == "workflow_run" ]] && exit 0
+            exit 1
+          fi
 
-          VERSION="$(python tools/ha_release_guard.py version)"
           # Exact owner command must match the verified source version, even
           # for releases after #189. Never accept a free-form requested tag.
           if [[ "$GITHUB_EVENT_NAME" == "issue_comment" ]]; then
@@ -69,9 +120,19 @@ jobs:
               echo "Owner release command does not match source version"; exit 1;
             }
           fi
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_run" ]]; then
+            # Recheck the latest published version after the CI gate.
+            LATEST="$(gh release view -R "$GITHUB_REPOSITORY" --json tagName --jq .tagName)"
+            NEEDED="$(python tools/ha_release_guard.py auto-needed --latest "$LATEST")"
+            [[ "$NEEDED" == "yes" ]] || { echo "No new automatic HA release"; exit 0; }
+            if git show-ref --verify --quiet "refs/tags/$VERSION"; then
+              echo "Version tag already exists; manual investigation required"; exit 1
+            fi
+          fi
           # GitHub prereleases are excluded from the default Marketplace channel.
           # Correct an existing immutable version tag; never move/rebuild a tag.
           if git show-ref --verify --quiet "refs/tags/$VERSION"; then
+            [[ "$GITHUB_EVENT_NAME" != "workflow_run" ]] || exit 1
             TAG_SHA="$(git rev-parse "refs/tags/$VERSION^{commit}")"
             git merge-base --is-ancestor "$TAG_SHA" "$SOURCE_SHA" || {
               echo "Release tag does not precede current main"; exit 1;

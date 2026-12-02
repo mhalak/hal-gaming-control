@@ -95,6 +95,40 @@ class HaReleaseTests(unittest.TestCase):
         self.assertIn('git diff --quiet "refs/tags/$VERSION" HEAD -- custom_components/hal_gaming_control', workflow)
         self.assertNotIn('--prerelease --latest=false', workflow)
 
+    def test_automatic_release_only_advances_past_manual_preview_62(self):
+        for version, latest, expected in (
+                ("0.19.10", "0.19.9", False),
+                ("0.19.11", "0.19.10", True),
+                ("0.19.11", "0.19.11", False),
+                ("0.19.11", "0.20.0", False),
+                ("0.20.0", "0.19.99", True),
+                ("0.19.100", "0.19.99", True)):
+            with self.subTest(version=version, latest=latest):
+                self.assertEqual(module.auto_release_needed(version, latest), expected)
+        for version, latest in (("0.19.11", ""), ("0.19.11", "v0.19.10"),
+                                ("0.19.11", "0.19.10-rc1"), ("0.019.11", "0.19.10")):
+            with self.assertRaises(ValueError):
+                module.auto_release_needed(version, latest)
+
+    def test_auto_publish_only_on_trusted_main_push_completion(self):
+        workflow = (SOURCE.parents[1] / ".github/workflows/publish-ha-preview.yml").read_text(encoding="utf-8")
+        for path in module.REQUIRED_WORKFLOWS:
+            name = (SOURCE.parents[1] / path).read_text(encoding="utf-8").splitlines()[0].removeprefix("name: ")
+            self.assertIn("      - " + name + "\n", workflow)
+        for fragment in (
+                "workflow_run:", "types: [completed]", "branches: [main]",
+                "github.event.workflow_run.event == 'push'",
+                "github.event.workflow_run.conclusion == 'success'",
+                "github.event.workflow_run.head_repository.id == github.repository_id",
+                "github.event.workflow_run.head_branch == 'main'",
+                'TRIGGER_SHA: ${{ github.event.workflow_run.head_sha }}',
+                '[[ "$TRIGGER_SHA" == "$SOURCE_SHA" ]]',
+                'python tools/ha_release_guard.py auto-needed',
+                'python tools/ha_release_guard.py gate',
+                'ref: main', 'persist-credentials: false'):
+            self.assertIn(fragment, workflow)
+        self.assertNotIn("download-artifact", workflow)
+
     def test_preview_notes_never_promote_windows_or_deploy(self):
         notes = module.build_notes("0.12.1", "A fix.", SHA)
         for fragment in ("source-only development preview", "0.12.1", "issue #56", "Redownload"):
