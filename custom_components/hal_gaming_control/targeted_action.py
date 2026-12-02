@@ -63,7 +63,7 @@ class TargetedTermination:
 
     async def _show_result_popup(self, view):
         try:
-            if self._result_unsubscribe is not None and self.coordinator.popup.supports_v2:
+            if self._result_unsubscribe is not None and self.coordinator.popup.supports_restriction_popup:
                 await self.coordinator.popup.async_send("upsert", **view)
         except (HomeAssistantError, OSError, RuntimeError, ValueError):
             _LOGGER.warning("Restriction popup could not be delivered after termination")
