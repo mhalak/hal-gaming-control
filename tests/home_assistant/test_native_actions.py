@@ -908,7 +908,8 @@ async def test_restriction_popup_after_matching_termination_result(
     c = entry.runtime_data
     await make_fresh(hass, ui=True)
     send(hass, "pc1", "discovery",
-         discovery("pc1", ui=True) | {"popup_ui_protocols": [1, 2]})
+         discovery("pc1", ui=True) | {"popup_ui_protocols": [1, 2],
+                                      "terminate_exit_confirmation_protocol": 1})
     await hass.async_block_till_done()
 
     async def offer(token, seq):
