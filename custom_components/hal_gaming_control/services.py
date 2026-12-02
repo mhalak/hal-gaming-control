@@ -164,7 +164,7 @@ def async_setup_services(hass):
             game, reasons = c.restriction_violation(now=now)
             if not game:
                 return  # Policy changed before the queued enforcement action ran.
-            if show_popup and c.popup.supports_v2:
+            if show_popup and c.popup.supports_restriction_popup:
                 try:
                     view = restriction_popup(reasons, c.options, c.device_id, now)
                 except (ValueError, TypeError, KeyError):
