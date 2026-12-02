@@ -213,6 +213,7 @@ class Bridge:
         self.metadata['diagnostics_protocol'] = 1
         self.metadata['popup_ui_protocol'] = 1
         self.metadata['popup_ui_protocols'] = [1, 2]
+        self.metadata['terminate_exit_confirmation_protocol'] = 1
         if self.updates_enabled:
             self.command_topics[self.root + '/command/update'] = 'update'
 
