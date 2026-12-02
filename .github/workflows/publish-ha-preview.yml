@@ -60,7 +60,7 @@ jobs:
           SOURCE_SHA="$(git rev-parse HEAD)"
           MAIN_SHA="$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq '.commit.sha')"
           if [[ "$GITHUB_EVENT_NAME" == "workflow_run" ]]; then
-            [[ "$TRIGGER_SHA" == "$SOURCE_SHA" && "$SOURCE_SHA" == "$MAIN_SHA" ]] || {
+            [[ "$TRIGGER_SHA" == "$SOURCE_SHA" ]] && [[ "$SOURCE_SHA" == "$MAIN_SHA" ]] || {
               echo "Ignoring completion for superseded main"; exit 0;
             }
           else
