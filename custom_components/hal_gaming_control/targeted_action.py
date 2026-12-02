@@ -4,6 +4,7 @@ The listener owns the expiring capability. Buttons and native HA actions both
 consume it through this object; neither may replay the same offer.
 """
 import json
+import logging
 import secrets
 from time import monotonic, time
 
@@ -12,7 +13,10 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.core import callback
 
 from .const import ROOT
-from .targeted_protocol import parse_offer, offer_matches_raw
+from .targeted_protocol import parse_offer, offer_matches_raw, parse_result
+
+_LOGGER = logging.getLogger(__name__)
+RESULT_TTL = 15
 
 
 class TargetedTermination:
@@ -23,6 +27,8 @@ class TargetedTermination:
         self.offered_at = None
         self._unsubscribe = None
         self._listeners = set()
+        self._result_unsubscribe = None
+        self._pending_popups = {}
 
     @callback
     def async_add_listener(self, listener):
@@ -38,6 +44,29 @@ class TargetedTermination:
         self._unsubscribe = await mqtt.async_subscribe(
             self.coordinator.hass, self.root + "/state/terminate_offer",
             self._on_offer, qos=0)
+        self._result_unsubscribe = await mqtt.async_subscribe(
+            self.coordinator.hass, self.root + "/state/terminate_result",
+            self._on_result, qos=0)
+
+    @callback
+    def _on_result(self, message):
+        c = self.coordinator
+        try:
+            result = parse_result(message.topic, message.payload, c.device_id,
+                                  retained=getattr(message, "retain", None))
+        except (ValueError, TypeError):
+            return
+        pending = self._pending_popups.pop(result["request_id"], None)
+        if (pending is not None and 0 <= monotonic() - pending[0] < RESULT_TTL
+                and result["outcome"] == "terminated"):
+            c.hass.async_create_task(self._show_result_popup(pending[1]))
+
+    async def _show_result_popup(self, view):
+        try:
+            if self._result_unsubscribe is not None and self.coordinator.popup.supports_restriction_popup:
+                await self.coordinator.popup.async_send("upsert", **view)
+        except (HomeAssistantError, OSError, RuntimeError, ValueError):
+            _LOGGER.warning("Restriction popup could not be delivered after termination")
 
     @callback
     def _on_offer(self, message):
@@ -65,7 +94,7 @@ class TargetedTermination:
             self.offer, source.last_raw, now=monotonic(),
             offered_at=self.offered_at, tracked=source.ledger.apps)
 
-    async def async_terminate(self):
+    async def async_terminate(self, *, popup_view=None):
         if not self.available:
             raise HomeAssistantError("No fresh verified tracked game to terminate")
         offer = self.offer
@@ -73,16 +102,32 @@ class TargetedTermination:
         self.offer = None
         self.offered_at = None
         self._notify()
-        await mqtt.async_publish(
-            self.coordinator.hass, self.root + "/command/terminate_target",
-            json.dumps({
-                "version": 1, "device_id": self.coordinator.device_id,
-                "epoch": offer["epoch"], "token": offer["token"],
-                "request_id": secrets.token_hex(16),
-            }),
-            qos=0, retain=False)
+        request_id = secrets.token_hex(16)
+        now = monotonic()
+        self._pending_popups = {key: value for key, value in self._pending_popups.items()
+                                if 0 <= now - value[0] < RESULT_TTL}
+        if popup_view is not None:
+            self._pending_popups[request_id] = (now, popup_view)
+            if len(self._pending_popups) > 16:
+                self._pending_popups.pop(next(iter(self._pending_popups)))
+        try:
+            await mqtt.async_publish(
+                self.coordinator.hass, self.root + "/command/terminate_target",
+                json.dumps({
+                    "version": 1, "device_id": self.coordinator.device_id,
+                    "epoch": offer["epoch"], "token": offer["token"],
+                    "request_id": request_id,
+                }),
+                qos=0, retain=False)
+        except BaseException:
+            self._pending_popups.pop(request_id, None)
+            raise
 
     def close(self):
+        self._pending_popups.clear()
+        if self._result_unsubscribe is not None:
+            self._result_unsubscribe()
+            self._result_unsubscribe = None
         if self._unsubscribe is not None:
             self._unsubscribe()
             self._unsubscribe = None

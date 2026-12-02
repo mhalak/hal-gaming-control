@@ -19,7 +19,7 @@ Root: SmartHouse/Gaming/<device_id>/. States and availability are retained; comm
 | command/lock_pc | PRESS | Request Windows lock in active interactive session |
 | state/terminate_offer | expiring v1 JSON, no PID/path | One-use verified foreground capability; only on rule-free PCs |
 | command/terminate_target | strict v1 JSON with token and request ID | HA-requested kill of one current verified tracked app; only on rule-free PCs |
-| state/terminate_result | expiring v1 JSON | Non-retained outcome for the corresponding request ID |
+| state/terminate_result | expiring v1 JSON | Non-retained outcome for the corresponding request ID; agents advertising `terminate_exit_confirmation_protocol: 1` confirm process exit before reporting `terminated` |
 | availability | online / offline | MQTT last will and live availability |
 
 The agent publishes retained HAL device metadata and availability, and non-retained Unified v3 telemetry. It does not advertise standard MQTT discovery entities. Exact obsolete HAL-owned discovery configuration topics receive acknowledged empty retained payloads during synchronization. HAL owns Uptime and supported actions. Commands are QoS 0, non-retained, and stale or retained actions are rejected. On reconnect an incomplete synchronization triggers offline and retry. Availability does not confirm action completion.

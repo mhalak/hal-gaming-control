@@ -120,6 +120,9 @@ def terminate_verified(expected, observed, *, offered_sample, current_sample,
         if not proc.is_running() or proc.create_time() != created:
             return False
         proc.terminate()
+        # Windows termination is asynchronous. A successful OS request is
+        # not proof that the process exited. Bound the wait to one second.
+        proc.wait(timeout=1)
         return True
     except (psutil.Error, OSError, TypeError, ValueError):
         return False

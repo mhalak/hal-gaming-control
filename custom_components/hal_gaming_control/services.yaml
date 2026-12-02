@@ -20,6 +20,10 @@ terminate_game:
       default: false
       selector:
         boolean:
+    show_restriction_popup:
+      default: false
+      selector:
+        boolean:
 
 add_bonus:
   fields:

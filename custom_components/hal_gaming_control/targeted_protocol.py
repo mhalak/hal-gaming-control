@@ -76,3 +76,25 @@ def offer_matches_raw(offer, raw, *, now, offered_at, tracked):
         return matched and identity_key(offer["process"], offer["signature"]) in tracked
     except (ValueError, KeyError, TypeError):
         return False
+
+
+def parse_result(topic, payload, device_id, *, retained):
+    """Validate the existing non-retained Windows v1 termination outcome."""
+    if (retained is not False
+            or topic != f"SmartHouse/Gaming/{device_id}/state/terminate_result"
+            or not isinstance(payload, (str, bytes))
+            or not 0 < len(payload) <= 512):
+        raise ValueError("Invalid targeted result transport")
+    try:
+        value = json.loads(payload, object_pairs_hook=_unique_object)
+    except (UnicodeError, ValueError, TypeError, RecursionError) as exc:
+        raise ValueError("Invalid targeted result JSON") from exc
+    if (type(value) is not dict
+            or value.keys() != {"version", "device_id", "request_id", "outcome"}
+            or type(value["version"]) is not int or value["version"] != 1
+            or value["device_id"] != device_id
+            or type(value["request_id"]) is not str
+            or re.fullmatch(r"[0-9a-f]{32}", value["request_id"]) is None
+            or value["outcome"] not in ("terminated", "rejected")):
+        raise ValueError("Invalid targeted result identity")
+    return value

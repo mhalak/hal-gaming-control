@@ -1,4 +1,5 @@
 """Device-scoped native Home Assistant actions (no button.press wrappers)."""
+import logging
 import math
 import re
 
@@ -7,12 +8,16 @@ from homeassistant.components import mqtt
 from homeassistant.core import callback
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv, service
+from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN, ROOT
 from .smart_parent_control import async_add_smart_bonus
 from .bonus_sync_control import async_sync_bonus
 from .penalty_control import async_apply_penalty, set_gaming_override
 from .popup_view import MODES, automatic_patch, v2_initial
+from .restriction_popup import restriction_popup
+
+_LOGGER = logging.getLogger(__name__)
 
 
 def _strict_int(value):
@@ -61,6 +66,7 @@ SCHEMA_SYNC = vol.Schema(DEVICE | {
 }, extra=vol.PREVENT_EXTRA)
 SCHEMA_TERMINATE = vol.Schema(DEVICE | {
     vol.Optional("require_restriction", default=False): _strict_bool,
+    vol.Optional("show_restriction_popup", default=False): _strict_bool,
 }, extra=vol.PREVENT_EXTRA)
 SCHEMA_BONUS = vol.Schema(DEVICE | {
     vol.Required("minutes"): vol.All(_strict_int, vol.Range(min=1, max=600)),
@@ -149,8 +155,23 @@ def async_setup_services(hass):
 
     async def async_terminate_game(call):
         c = _coordinator(hass, call.data["device_id"])
-        if call.data.get("require_restriction") and not c.restriction_violation()[0]:
-            return  # Policy changed before the queued enforcement action ran.
+        required = call.data.get("require_restriction")
+        show_popup = call.data.get("show_restriction_popup")
+        if show_popup and not required:
+            raise ServiceValidationError("Restriction popup requires an active restriction check")
+        if required:
+            now = dt_util.now()
+            game, reasons = c.restriction_violation(now=now)
+            if not game:
+                return  # Policy changed before the queued enforcement action ran.
+            if show_popup and c.popup.supports_restriction_popup:
+                try:
+                    view = restriction_popup(reasons, c.options, c.device_id, now)
+                except (ValueError, TypeError, KeyError):
+                    _LOGGER.warning("Restriction popup reason could not be resolved")
+                else:
+                    await c.termination.async_terminate(popup_view=view)
+                    return
         await c.termination.async_terminate()
 
     async def async_add_bonus(call):

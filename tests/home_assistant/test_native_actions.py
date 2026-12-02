@@ -882,3 +882,86 @@ async def test_native_sync_select_shows_equal_schedule_and_signed_peer_differenc
     for entry in (target, equal, lower):
         assert "parent_bonus_journal" not in entry.options
         assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+@pytest.mark.parametrize("reason", ["daily", "weekly", "schedule", "suspended"])
+async def test_restriction_popup_after_matching_termination_result(
+        hass, enable_custom_integrations, mqtt_mock, reason):
+    """A popup is a consequence of confirmed termination, not a publish."""
+    from datetime import timedelta
+    from homeassistant.util import dt as dt_util
+
+    options = {"enabled": True, "daily": 180, "weekly": 300,
+               "tracked_apps": [{"name": "Roblox", "process": "RobloxPlayerBeta.exe",
+                                 "signature": None}]}
+    if reason in ("daily", "weekly"):
+        options[reason] = 0
+    elif reason == "suspended":
+        options["gaming_suspended"] = True
+    else:
+        now = dt_util.now()
+        start = (now + timedelta(hours=1)).strftime("%H:%M")
+        end = (now + timedelta(hours=2)).strftime("%H:%M")
+        options.update(schedule_enabled=True, schedule_start=start, schedule_end=end,
+                       weekend_schedule_start=start, weekend_schedule_end=end)
+    entry, device_id = await setup_device(hass, options=options)
+    c = entry.runtime_data
+    await make_fresh(hass, ui=True)
+    send(hass, "pc1", "discovery",
+         discovery("pc1", ui=True) | {"popup_ui_protocols": [1, 2],
+                                      "terminate_exit_confirmation_protocol": 1})
+    await hass.async_block_till_done()
+
+    async def offer(token, seq):
+        send(hass, "pc1", "state/telemetry", packet("pc1", seq))
+        await hass.async_block_till_done()
+        raw = c.foreground.last_raw
+        payload = {key: raw[key] for key in (
+            "device_id", "epoch", "sequence", "observed_at", "process", "signature")}
+        send(hass, "pc1", "state/terminate_offer",
+             payload | {"version": 1, "token": token})
+        await hass.async_block_till_done()
+
+    with patch.object(mqtt, "async_publish", new_callable=AsyncMock) as publish:
+        await offer("b" * 32, 3)
+        await call(hass, "terminate_game", device_id,
+                   require_restriction=True, show_restriction_popup=True)
+        assert publish.await_count == 1
+        command = json.loads(publish.call_args.args[2])
+        result = {"version": 1, "device_id": "pc1",
+                  "request_id": command["request_id"], "outcome": "terminated"}
+        send(hass, "pc1", "state/terminate_result",
+             result | {"request_id": "f" * 32})
+        await hass.async_block_till_done()
+        assert publish.await_count == 1
+        send(hass, "pc1", "state/terminate_result", result)
+        await hass.async_block_till_done()
+        assert publish.await_count == 2
+        assert publish.call_args.args[1] == "SmartHouse/Gaming/pc1/ui/popup"
+        view = json.loads(publish.call_args.args[2])["view"]
+        assert view["remaining_seconds"] is None
+        assert view["progress_percent"] is None
+        assert view["buttons"] == [{"id": "ok", "text": "OK", "color": "neutral"}]
+        if reason == "schedule":
+            assert start in view["description"] and end in view["description"]
+        elif reason in ("daily", "weekly"):
+            assert "0 min" in view["description"]
+            assert reason in view["description"].lower()
+        else:
+            assert "parent" in view["description"].lower()
+        send(hass, "pc1", "state/terminate_result", result)
+        await hass.async_block_till_done()
+        assert publish.await_count == 2
+
+        # A fresh blocked launch may be attempted again, but a rejection
+        # consumes its request and cannot later be upgraded to a success.
+        await offer("c" * 32, 4)
+        await call(hass, "terminate_game", device_id,
+                   require_restriction=True, show_restriction_popup=True)
+        second = json.loads(publish.call_args.args[2])
+        rejected = result | {"request_id": second["request_id"], "outcome": "rejected"}
+        send(hass, "pc1", "state/terminate_result", rejected)
+        send(hass, "pc1", "state/terminate_result", rejected | {"outcome": "terminated"})
+        await hass.async_block_till_done()
+        assert publish.await_count == 3
+    assert await hass.config_entries.async_unload(entry.entry_id)

@@ -62,6 +62,7 @@ class PopupControl:
         self.root = f"{ROOT}/{coordinator.device_id}"
         self._supported = False
         self._v2 = False
+        self._exit_confirmation = False
         self._lock = asyncio.Lock()
         self._live_options = None
         self._sync_unsubscribe = None
@@ -77,6 +78,10 @@ class PopupControl:
     @property
     def supports_v2(self):
         return self._supported and self._v2
+
+    @property
+    def supports_restriction_popup(self):
+        return self.supports_v2 and self._exit_confirmation
 
     def _stop_sync(self):
         self._live_options = None
@@ -113,6 +118,8 @@ class PopupControl:
                 and raw["unified_telemetry_protocol"] == 3
                 and type(raw.get("popup_ui_protocol")) is int
                 and raw["popup_ui_protocol"] == 1)
+            exit_protocol = raw.get("terminate_exit_confirmation_protocol")
+            self._exit_confirmation = type(exit_protocol) is int and exit_protocol == 1
             versions = raw.get("popup_ui_protocols")
             self._v2 = (self._supported and type(versions) is list and versions == [1, 2]
                         and all(type(version) is int for version in versions))

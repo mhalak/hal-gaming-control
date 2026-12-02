@@ -113,6 +113,14 @@ mode: parallel
 max: 2
 ```
 
+Optional: add `show_restriction_popup: true` beside `require_restriction: true` to
+show the child the verified restriction reason after the matching Windows
+termination result confirms the process exited. The popup uses a single OK
+button and hides the timer and progress bar. This requires popup protocol v2
+and an agent advertising `terminate_exit_confirmation_protocol: 1`; older
+agents still terminate normally but do not display the new notice. A failed
+or missing result does not display a popup. No automation is installed by default.
+
 The action rechecks live policy before sending a command, so a bonus or
 Unlimited override can cancel pending enforcement. Manual termination
 continues to work without this option. No enforcement automation is installed

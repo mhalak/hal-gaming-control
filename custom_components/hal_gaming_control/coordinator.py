@@ -181,11 +181,11 @@ class GamingCoordinator(DataUpdateCoordinator):
                 "uptime_seconds": self.foreground.system_uptime,
                 "error_state": self.foreground.diagnostic_snapshot(observed, ready=ready)}
 
-    def restriction_violation(self):
+    def restriction_violation(self, *, now=None):
         """Reevaluate live policy and verified accounting immediately."""
         if self.foreground is None or not self.storage_healthy:
             return None, []
-        data = self._foreground_data(dt_util.now())
+        data = self._foreground_data(now if now is not None else dt_util.now())
         if not data["ready"] or not data["active"] or not data["reasons"]:
             return None, []
         return data["active_game"], data["reasons"]

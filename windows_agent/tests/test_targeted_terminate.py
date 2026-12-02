@@ -57,6 +57,16 @@ def test_verified_single_process_termination():
     ok, proc = attempt()
     assert ok
     proc.terminate.assert_called_once_with()
+    proc.wait.assert_called_once_with(timeout=1)
+
+
+def test_termination_timeout_is_not_reported_as_confirmed():
+    proc = candidate_process()
+    proc.wait.side_effect = psutil.TimeoutExpired(1, pid=410)
+    ok, proc = attempt(proc=proc)
+    assert not ok
+    proc.terminate.assert_called_once_with()
+    proc.wait.assert_called_once_with(timeout=1)
 
 
 @pytest.mark.parametrize("override", [
