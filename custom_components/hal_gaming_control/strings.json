@@ -145,6 +145,10 @@
         "require_restriction": {
           "name": "Require active restriction",
           "description": "Recheck gaming rules before termination. Leave off for manual parent controls."
+        },
+        "show_restriction_popup": {
+          "name": "Show restriction popup",
+          "description": "Show the reason on a compatible PC after confirmed restricted game termination. Requires active restriction check."
         }
       }
     },
