@@ -34,3 +34,13 @@ def test_manual_quality_checks_still_available(filename):
     cfg = (ROOT / ".github/workflows" / filename).read_text(encoding="utf-8")
     events = cfg.split("\non:\n", 1)[1].split("\nconcurrency:\n", 1)[0].splitlines()
     assert "  workflow_dispatch:" in events
+
+
+@pytest.mark.parametrize(("filename", "check_name"), [
+    ("ha-ci.yml", "HA runtime"),
+    ("direct-mqtt-ci.yml", "Direct MQTT runtime"),
+])
+def test_required_runtime_checks_have_distinct_explicit_names(filename, check_name):
+    """GitHub required checks must identify the two runtime jobs unambiguously."""
+    cfg = (ROOT / ".github/workflows" / filename).read_text(encoding="utf-8")
+    assert f"\n  runtime:\n    name: {check_name}\n" in cfg
