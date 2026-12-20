@@ -34,6 +34,7 @@ jobs:
       - run: python -m compileall -q custom_components
       - run: python -m json.tool custom_components/hal_gaming_control/manifest.json
   runtime:
+    name: HA runtime
     needs: reuse
     if: ${{ !cancelled() && (github.event_name != 'push' || needs.reuse.outputs.run_tests != 'false') }}
     runs-on: ubuntu-latest

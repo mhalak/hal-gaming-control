@@ -19,6 +19,7 @@ jobs:
       pull-requests: read
     uses: ./.github/workflows/ci-reuse.yml
   runtime:
+    name: Direct MQTT runtime
     needs: reuse
     if: ${{ !cancelled() && (github.event_name != 'push' || needs.reuse.outputs.run_tests != 'false') }}
     runs-on: ubuntu-latest
