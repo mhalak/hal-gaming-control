@@ -5,6 +5,7 @@ pipe client PID against the child it launched and independently validates
 process identity/session. A stale/dead/malformed helper never means active.
 """
 import ctypes
+from ctypes import wintypes as w
 import json
 import logging
 import os
@@ -54,20 +55,21 @@ def describe_exit(code):
     return "exit", code
 
 
+# ctypes caches pointer types by target class. Defining these inside the
+# polling loop would retain a new pair of structure classes on every query.
+class _WTSInfoExLevel1(ctypes.Structure):
+    _fields_ = [("session", w.ULONG), ("state", ctypes.c_int),
+                ("flags", w.LONG), ("station", w.WCHAR * 33),
+                ("user", w.WCHAR * 21), ("domain", w.WCHAR * 18),
+                ("times", ctypes.c_longlong * 5), ("counters", w.DWORD * 6)]
+
+
+class _WTSInfoEx(ctypes.Structure):
+    _fields_ = [("level", w.DWORD), ("data", _WTSInfoExLevel1)]
+
 
 def session_state(session):
     """WTSInfoEx (Windows 10/11 x64): distinguish confirmed lock from failure."""
-    from ctypes import wintypes as w
-
-    class Level1(ctypes.Structure):
-        _fields_ = [("session", w.ULONG), ("state", ctypes.c_int),
-                    ("flags", w.LONG), ("station", w.WCHAR * 33),
-                    ("user", w.WCHAR * 21), ("domain", w.WCHAR * 18),
-                    ("times", ctypes.c_longlong * 5), ("counters", w.DWORD * 6)]
-
-    class Info(ctypes.Structure):
-        _fields_ = [("level", w.DWORD), ("data", Level1)]
-
     api = ctypes.WinDLL("wtsapi32", use_last_error=True)
     query = api.WTSQuerySessionInformationW
     query.argtypes = [w.HANDLE, w.DWORD, ctypes.c_int,
@@ -81,9 +83,9 @@ def session_state(session):
     if not query(None, session, 25, ctypes.byref(ptr), ctypes.byref(size)):
         return "unknown"
     try:
-        if size.value < ctypes.sizeof(Info):
+        if size.value < ctypes.sizeof(_WTSInfoEx):
             return "unknown"
-        value = ctypes.cast(ptr, ctypes.POINTER(Info)).contents
+        value = ctypes.cast(ptr, ctypes.POINTER(_WTSInfoEx)).contents
         if value.level != 1 or value.data.session != session or value.data.state != 0:
             return "unknown"
         return {0: "locked", 1: "unlocked"}.get(value.data.flags, "unknown")

@@ -8,7 +8,7 @@ This is the **human-readable development changelog**. For full technical release
 
 > **Preview software, not a deployment log.** Version numbers below describe changes recorded in source; they do **not** prove that a tagged GitHub Release, a signed Windows installer or an update on any real PC/HA instance exists. Always check the deployed build and the [current compatibility/deployment instructions](known_limitations.md).
 
-**Current source (Preview 62):** **Home Assistant 0.19.10** and **Windows agent 0.5.7**. These are **independently versioned**; a newer HA version does not imply a Windows update and vice versa. For the latest declared versions, see the always-updated [`release.json`](../release.json) rather than assuming this dated snapshot is still current.
+**Current source (Preview 63):** **Home Assistant 0.19.10** and **Windows agent 0.5.8**. These are **independently versioned**; a newer HA version does not imply a Windows update and vice versa. For the latest declared versions, see the always-updated [`release.json`](../release.json) rather than assuming this dated snapshot is still current.
 
 **🚨 BREAKING CHANGE** means an upgrade can require manual action or break compatibility with prior configs, entity IDs or MQTT payloads. Follow the linked migration instructions before updating; do not assume a normal in-place upgrade is safe.
 
@@ -286,6 +286,10 @@ This is the **human-readable development changelog**. For full technical release
 - Initial HA integration and Windows agent protocol used during early development.
 
 ## Windows agent
+
+### 0.5.8 — Bound memory use during Windows session polling (#326)
+- Reuse the WTS structure types when checking session lock state. Earlier builds could exhaust system memory over several days of continuous polling.
+- Each query still reads and releases its own response. No configuration, Home Assistant or MQTT changes are required.
 
 ### 0.5.7 — Confirm process exit for restriction popup (#312, #313)
 - Wait up to one second for verified process exit after issuing the existing targeted termination request; do not report success on timeout.

@@ -58,6 +58,45 @@ def test_session_state_validates_wts_response_and_frees_memory(ok, size, level, 
     assert cast.call_count == int(ok and size > 0)
 
 
+def test_session_polls_reuse_one_pointer_type_and_read_each_response():
+    # Each distinct pointer type can keep its target structure alive for the
+    # lifetime of the service. Check type identity instead of process RSS.
+    polls = 64
+    buffers = [ctypes.create_string_buffer(4096) for _ in range(polls)]
+    pending = iter(buffers)
+    pointer_types = set()
+    freed = []
+
+    def query(_server, _session, _info_class, ptr, count):
+        buffer = next(pending)
+        ptr._obj.value = ctypes.addressof(buffer)
+        count._obj.value = ctypes.sizeof(buffer)
+        return True
+
+    real_cast = ctypes.cast
+
+    def fill_response(ptr, pointer_type):
+        pointer_types.add(pointer_type)
+        response = real_cast(ptr, pointer_type)
+        response.contents.level = 1
+        response.contents.data.session = 2
+        response.contents.data.state = 0
+        response.contents.data.flags = len(freed) % 2
+        return response
+
+    def free(ptr):
+        freed.append(ptr.value)
+
+    api = SimpleNamespace(WTSQuerySessionInformationW=query, WTSFreeMemory=free)
+    with patch.object(ctypes, "WinDLL", return_value=api, create=True), \
+            patch.object(ctypes, "cast", fill_response):
+        for i in range(polls):
+            assert F.session_state(2) == ("locked", "unlocked")[i % 2]
+
+    assert freed == [ctypes.addressof(buffer) for buffer in buffers]
+    assert len(pointer_types) == 1
+
+
 class WinError(Exception):
     def __init__(self, code):
         self.winerror = code
