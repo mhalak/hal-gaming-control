@@ -1,6 +1,6 @@
 # HACS / Marketplace publication and version policy
 
-**Current source:** HAL Gaming Control Preview 62 — HA integration **0.19.10**, Windows agent **0.5.7**. The optional restriction-reason popup follows a confirmed targeted process exit (#312, #313); compatible Windows agent and explicit automation opt-in are required. Existing Sync controls and Unified MQTT v3 monitoring are retained. Source version does not prove publication or deployment. See [HA release history](ha_releases.md).
+**Current source:** HAL Gaming Control Preview 63 — HA integration **0.19.10**, Windows agent **0.5.8**. Windows 0.5.8 fixes memory growth during session polling (#326). The optional restriction-reason popup follows a confirmed targeted process exit (#312, #313); compatible Windows agent and explicit automation opt-in are required. Existing Sync controls and Unified MQTT v3 monitoring are retained. Source version does not prove publication or deployment. See [HA release history](ha_releases.md).
 
 ## #189 — why Marketplace showed a commit after release
 
