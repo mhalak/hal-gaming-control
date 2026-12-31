@@ -1,6 +1,6 @@
 # Internal release identity
 
-Current source in `release.json`: **HAL Gaming Control Preview 63**, Windows agent **0.5.8**, HA integration **0.19.10**. Windows 0.5.8 fixes memory growth during session polling (#326). The optional restriction-reason popup (#312, #313) reuses the native termination action and popup v2, displaying the verified reason after a correlated process-exit confirmation. Older Windows agents continue existing enforcement without the notice. Existing Sync controls and HA-authoritative targeted termination are retained. These are source declarations, not proof of release, deployment, signing or physical acceptance.
+Current source in `release.json` declares **HAL Gaming Control Preview 64**, Windows agent **0.5.8**, and HA integration **0.19.11**. The HA patch preserves confirmed checkpoints past 8,192 intervals and breaks accounting continuity across missing MQTT sequence numbers. Windows 0.5.8 fixes memory growth during session polling (#326).
 
 Version declaration, CI, package build and successful deployment on the actual host are **separate facts**. A changed Git file or manifest does not prove that any HA instance or Windows PC installed it. Record the exact reviewed source SHA, package hash, previously working release, and real device smoke-test results before deploying. Never reuse a release tag or silently overwrite a published artifact.
 

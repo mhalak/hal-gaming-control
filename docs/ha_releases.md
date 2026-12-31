@@ -1,3 +1,8 @@
+## 0.19.11 — Foreground accounting continuity
+
+- Preserve confirmed foreground checkpoints beyond 8,192 intervals using the existing storage format.
+- Pause time accounting across missing MQTT sequence numbers. The next consecutive matching pair resumes accounting.
+
 ## 0.19.10 — Restriction reason popup (#312, #313)
 
 - Add an optional `show_restriction_popup: true` field to the existing native `terminate_game` action, alongside `require_restriction: true`. Show the authoritative restriction reason only after a correlated successful Windows process-exit confirmation.

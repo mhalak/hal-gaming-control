@@ -62,15 +62,16 @@ class ForegroundLedger:
             self.invalidate()
             return False
         data = _decode(payload, self.device_id)  # already checked by the gate
-        game, observed, epoch = (self._live.current(monotonic_now),
-                                 data["observed_at"], data["epoch"])
+        game = self._live.current(monotonic_now)
+        observed, epoch, sequence = data["observed_at"], data["epoch"], data["sequence"]
         prior = self._previous
         if prior and game is not None and game != "idle":
-            start, before, previous_epoch = prior
+            start, before, previous_epoch, previous_sequence = prior
             if (before == game and previous_epoch == epoch
+                    and sequence == previous_sequence + 1
                     and 0 < observed - start <= MAX_SAMPLE_AGE):
                 self._charge(start, observed, game)
-        self._previous = (observed, game, epoch)
+        self._previous = (observed, game, epoch, sequence)
         return True
 
     def _charge(self, start, end, game):
