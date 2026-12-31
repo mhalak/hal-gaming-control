@@ -100,6 +100,22 @@ async def test_v3_subscribes_single_read_only_source_and_ignores_legacy(hass):
     assert len(unsub) == 5
 
 
+async def test_v3_dropped_packet_does_not_charge_the_gap(hass):
+    source, callbacks, _, _, _ = await start(hass)
+    root = "SmartHouse/Gaming/pc1"
+    deliver(callbacks, root + "/availability", "online", ts=99)
+    topic = root + "/state/telemetry"
+    try:
+        for ts, sequence in ((100, 1), (102, 2), (104, 3), (108, 5)):
+            deliver(callbacks, topic, v3(ts=ts, seq=sequence), ts=ts)
+        assert source.current(10108) == "Roblox"
+        assert total(source) == 2
+        deliver(callbacks, topic, v3(ts=110, seq=6), ts=110)
+        assert total(source) == 4
+    finally:
+        source.close()
+
+
 async def test_off_and_repeated_raw_focus_never_fabricate_game_time_or_bonus(hass):
     s, cb, changed, bonus, _ = await start(hass)
     root = "SmartHouse/Gaming/pc1"

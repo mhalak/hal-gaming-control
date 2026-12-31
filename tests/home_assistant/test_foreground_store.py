@@ -40,6 +40,17 @@ async def test_store_is_per_device_and_cutover_epoch(hass):
         (100.0, 102.0, key),)
 
 
+async def test_checkpoint_roundtrip_past_8192_disjoint_intervals(hass):
+    key = identity_key("RobloxPlayerBeta.exe", None)
+    segments = tuple((100 + index * 4, 102 + index * 4, key) for index in range(8193))
+    writer = ForegroundStore(hass, "entry-large", "pc1")
+    await writer.async_save(100, segments[:-1])
+    await writer.async_save(100, segments)
+
+    restarted = ForegroundStore(hass, "entry-large", "pc1")
+    assert await restarted.async_load(100) == segments
+
+
 async def test_renamed_or_removed_game_history_is_still_valid(hass):
     key = identity_key("javaw.exe", SIGNATURE)
     await ForegroundStore(hass, "entry-a", "pc1").async_save(100, [(100, 102, key)])

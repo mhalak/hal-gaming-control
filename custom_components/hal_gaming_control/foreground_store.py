@@ -16,7 +16,6 @@ from .app_registry import identity_key
 from .const import DOMAIN
 from .foreground_accounting import _validated_segments
 
-MAX_SEGMENTS = 8192
 MAX_TIMESTAMP = 253402300799
 
 
@@ -50,10 +49,11 @@ def _stable_key(key):
 
 
 def _segments(value, since):
-    if not isinstance(value, list) or len(value) > MAX_SEGMENTS:
-        raise ForegroundStoreError("Invalid foreground interval count")
+    if not isinstance(value, list):
+        raise ForegroundStoreError("Invalid foreground interval list")
     try:
-        keys = {_stable_key(row[2]) for row in value}
+        raw_keys = {row[2] for row in value}
+        keys = {_stable_key(key) for key in raw_keys}
         segments = _validated_segments(value, keys)
     except (ValueError, TypeError, IndexError, KeyError) as err:
         raise ForegroundStoreError("Invalid foreground intervals") from err

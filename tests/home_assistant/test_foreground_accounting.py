@@ -50,6 +50,17 @@ def test_switching_games_never_double_counts_or_estimates_transition():
     assert totals(ledger, 108)["per_game"] == {"Minecraft": 2, "Roblox": 2}
 
 
+def test_missing_sequence_breaks_accounting_but_next_pair_resumes():
+    ledger = ForegroundLedger("pc1", ["Roblox"])
+    assert receive(ledger, 100, sequence=1)
+    assert receive(ledger, 102, sequence=2)
+    assert receive(ledger, 106, sequence=4)
+    assert ledger.current(100106) == "Roblox"
+    assert ledger.export_segments() == ((100, 102, "Roblox"),)
+    assert receive(ledger, 108, sequence=5)
+    assert ledger.export_segments() == ((100, 102, "Roblox"), (106, 108, "Roblox"))
+
+
 def test_browser_minimize_unknown_and_return_never_charge_unknown_gaps():
     ledger = ForegroundLedger("pc1", ["Roblox"])
     for i, (ts, game, active) in enumerate([
